@@ -64,7 +64,7 @@ GitHub sie erwartet.
 Danach durchsehen und die Platzhalter ersetzen:
 
 - [x] Meldeweg in `SECURITY.md` und `CODE_OF_CONDUCT.md` (GitHub-Advisory)
-- [x] Repo-Pfad `FVulcan/AlfredHelp` überall stimmig
+- [x] Repo-Pfad `Fvulcan/AlfredHelp` überall stimmig
 - [ ] Bildschirmfoto unter `docs/bilder/overlay.png` abgelegt
 
 ---

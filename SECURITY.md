@@ -6,7 +6,7 @@
 Weg:
 
 *Security → Report a vulnerability* unter
-<https://github.com/FVulcan/AlfredHelp/security/advisories/new>
+<https://github.com/Fvulcan/AlfredHelp/security/advisories/new>
 
 Das ist der einzige Meldeweg – er geht direkt und nicht öffentlich an den
 Betreuer des Projekts.

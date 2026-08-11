@@ -60,7 +60,7 @@ Fälle von missbräuchlichem, belästigendem oder anderweitig inakzeptablem
 Verhalten können den Projektverantwortlichen gemeldet werden unter:
 
 Vertraulich über
-<https://github.com/FVulcan/AlfredHelp/security/advisories/new>
+<https://github.com/Fvulcan/AlfredHelp/security/advisories/new>
 
 Alle Beschwerden werden zeitnah und fair geprüft. Die Privatsphäre und
 Sicherheit der meldenden Person wird gewahrt.

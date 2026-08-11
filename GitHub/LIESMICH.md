@@ -62,7 +62,7 @@ Notarisierung, Tag, Veröffentlichung.
 
 Bereitgestellt am 2026-08-11. Die Dateien liegen im Wurzelverzeichnis, der
 Meldeweg für Sicherheitslücken läuft über GitHubs vertraulichen Kanal, und der
-Repo-Pfad ist überall `FVulcan/AlfredHelp`.
+Repo-Pfad ist überall `Fvulcan/AlfredHelp`.
 
 Offen bleibt nur eines: ein **Bildschirmfoto** unter `docs/bilder/overlay.png`.
 Die `README.md` bindet derzeit bewusst keines ein – ein toter Bild-Link sähe

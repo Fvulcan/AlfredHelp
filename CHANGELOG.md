@@ -43,5 +43,5 @@ Erste Veröffentlichung.
 - Frageerkennung mit `gemma3:4b` als Helfer: 375 statt 881 ms gegenüber
   `gemma3:12b` in derselben Rolle, ein Erkennungsfehler weniger.
 
-[Unveröffentlicht]: https://github.com/FVulcan/AlfredHelp/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/FVulcan/AlfredHelp/releases/tag/v1.0.0
+[Unveröffentlicht]: https://github.com/Fvulcan/AlfredHelp/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Fvulcan/AlfredHelp/releases/tag/v1.0.0

@@ -4,7 +4,7 @@
 Gegenseite – vollständig lokal, ohne Konto, ohne Cloud, ohne Internetverbindung
 im Betrieb.**
 
-[![CI](https://github.com/FVulcan/AlfredHelp/actions/workflows/ci.yml/badge.svg)](https://github.com/FVulcan/AlfredHelp/actions/workflows/ci.yml)
+[![CI](https://github.com/Fvulcan/AlfredHelp/actions/workflows/ci.yml/badge.svg)](https://github.com/Fvulcan/AlfredHelp/actions/workflows/ci.yml)
 [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](LICENSE)
 [![Plattform](https://img.shields.io/badge/Plattform-macOS%2026%2B-lightgrey.svg)](#voraussetzungen)
 
@@ -135,7 +135,7 @@ Vollständige Tabelle und Methodik in
 ## Selbst bauen
 
 ```bash
-git clone https://github.com/FVulcan/AlfredHelp.git
+git clone https://github.com/Fvulcan/AlfredHelp.git
 cd AlfredHelp
 ./build.sh
 open dist/AlfredHelp.app
@@ -169,7 +169,7 @@ Windows-Portierung/        Vollständige Spezifikation für eine Windows-Fassung
 
 ## Mitmachen
 
-Fehler und Wünsche gern als [Issue](https://github.com/FVulcan/AlfredHelp/issues).
+Fehler und Wünsche gern als [Issue](https://github.com/Fvulcan/AlfredHelp/issues).
 Was bei Änderungen zu beachten ist, steht in [CONTRIBUTING.md](CONTRIBUTING.md) –
 kurz gefasst: die Oberfläche ist deutsch, Messwerte werden nicht geschätzt, und
 neue Schwellenwerte brauchen eine Zahl aus `Benchmarks/`.

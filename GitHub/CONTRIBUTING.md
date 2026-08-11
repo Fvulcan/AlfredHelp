@@ -8,9 +8,9 @@ selbsterklärend sind – wer sie kennt, spart sich eine Runde.
 ## Womit anfangen
 
 ```bash
-git clone https://github.com/FVulcan/AlfredHelp.git
+git clone https://github.com/Fvulcan/AlfredHelp.git
 cd AlfredHelp
-swift test        # 94 Tests, läuft ohne Ollama und ohne GPU
+swift test        # 97 Tests, läuft ohne Ollama und ohne GPU
 ./build.sh        # baut dist/AlfredHelp.app
 ```
 

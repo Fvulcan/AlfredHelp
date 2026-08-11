@@ -1,0 +1,130 @@
+name: Veröffentlichung
+
+# Läuft auf einen Tag `v*` hin und legt einen ENTWURF an. Veröffentlicht wird
+# von Hand – so ist zwischen Bauen und Freigeben immer noch ein Blick möglich.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Fassung, z. B. v1.0.0'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Archiv bauen und Entwurf anlegen
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fassung bestimmen
+        id: version
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            echo "tag=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Testen
+        run: swift test
+
+      # Signieren mit Entwickler-ID, sofern die Geheimnisse hinterlegt sind.
+      #
+      # Ohne sie wird ad-hoc signiert – dann bindet macOS die Freigabe für die
+      # Systemtonaufnahme an die Prüfsumme, und der Empfänger muss sie nach
+      # jedem Update erneut erteilen. Für eine echte Veröffentlichung gehören
+      # die Geheimnisse hinterlegt (siehe GitHub/Release/Release-Checkliste.md).
+      - name: Signaturidentität einspielen
+        # `secrets` und nicht `env`: ein `env:`-Block der Stufe selbst ist in
+        # ihrer eigenen `if`-Bedingung noch nicht sichtbar.
+        if: ${{ secrets.MACOS_CERTIFICATE_P12 != '' }}
+        env:
+          CERT_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          CERT_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/build.keychain"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          echo "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" \
+            -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: \
+            -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          rm -f "$RUNNER_TEMP/cert.p12"
+
+      - name: Bauen
+        env:
+          CODESIGN_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+        run: ./build.sh
+
+      - name: Notarisieren
+        if: ${{ secrets.NOTARY_API_KEY != '' }}
+        env:
+          NOTARY_KEY: ${{ secrets.NOTARY_API_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_API_ISSUER }}
+        run: |
+          echo "$NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+          ditto -c -k --keepParent dist/AlfredHelp.app "$RUNNER_TEMP/notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" \
+            --key "$RUNNER_TEMP/notary.p8" \
+            --key-id "$NOTARY_KEY_ID" \
+            --issuer "$NOTARY_ISSUER" \
+            --wait
+          # Der Heftzettel gehört ins Bündel, damit es auch offline durchgeht.
+          xcrun stapler staple dist/AlfredHelp.app
+          rm -f "$RUNNER_TEMP/notary.p8"
+
+      - name: Archiv schnüren
+        id: package
+        run: |
+          NAME="AlfredHelp-${{ steps.version.outputs.tag }}"
+          # `ditto` statt `zip`: es erhält Rechte und erweiterte Attribute, und
+          # nur damit übersteht die Signatur den Weg über das Netz.
+          ditto -c -k --sequesterRsrc --keepParent dist "$NAME.zip"
+          shasum -a 256 "$NAME.zip" > "$NAME.zip.sha256"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          cat "$NAME.zip.sha256"
+
+      - name: Signatur des Archivs nachweisen
+        run: |
+          codesign --verify --deep --strict --verbose=2 dist/AlfredHelp.app
+          spctl --assess --type execute -vv dist/AlfredHelp.app || \
+            echo "::warning::Gatekeeper lehnt ab – vermutlich nicht notarisiert."
+
+      # Zu jedem Tag darf ein eigener Text liegen. Fehlt er, schreibt GitHub die
+      # Notizen selbst – ein fehlender Text soll die Veröffentlichung nicht
+      # aufhalten.
+      - name: Veröffentlichungstext suchen
+        id: notes
+        run: |
+          FILE="GitHub/Release/Release-Notes-${{ steps.version.outputs.tag }}.md"
+          if [ -f "$FILE" ]; then
+            echo "path=$FILE" >> "$GITHUB_OUTPUT"
+            echo "auto=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$FILE fehlt – GitHub erzeugt die Notizen selbst."
+            echo "path=" >> "$GITHUB_OUTPUT"
+            echo "auto=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Entwurf anlegen
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: ${{ steps.version.outputs.tag }}
+          tag_name: ${{ steps.version.outputs.tag }}
+          body_path: ${{ steps.notes.outputs.path }}
+          generate_release_notes: ${{ steps.notes.outputs.auto == 'true' }}
+          files: |
+            ${{ steps.package.outputs.name }}.zip
+            ${{ steps.package.outputs.name }}.zip.sha256

@@ -1,0 +1,11 @@
+Frageerkennung – voller Pfad (Heuristik + gemma3:4b)
+Beispiele        : 123
+Sofort-Stufe     : 45 (0 ms)
+Modell-Stufe     : 27
+─────────────────────────────────────
+Precision        : 1.000
+Recall           : 1.000
+False Positives  : 0
+False Negatives  : 0
+Latenz Median    : 0 ms
+Latenz p90       : 357 ms

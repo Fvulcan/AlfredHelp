@@ -1,0 +1,24 @@
+# Build
+.build/
+dist/
+*.xcodeproj
+*.xcworkspace
+.swiftpm/
+DerivedData/
+
+# macOS
+.DS_Store
+._*
+
+# Messläufe – die Skripte gehören ins Repo, ihre Ergebnisse nicht
+Benchmarks/results.json
+Benchmarks/__pycache__/
+*.pyc
+
+# Signatur und Zugangsdaten dürfen nie eingecheckt werden
+*.p12
+*.p8
+*.cer
+*.mobileprovision
+.env
+.env.*

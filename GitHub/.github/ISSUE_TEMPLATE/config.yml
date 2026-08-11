@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Sicherheitslücke melden
+    url: https://github.com/FVulcan/AlfredHelp/security/advisories/new
+    about: Bitte nicht öffentlich als Issue – dieser Weg ist vertraulich.
+  - name: Frage oder Erfahrungsaustausch
+    url: https://github.com/FVulcan/AlfredHelp/discussions
+    about: Für alles, was kein Fehler und kein konkreter Wunsch ist.
+  - name: Erst hier nachsehen
+    url: https://github.com/FVulcan/AlfredHelp/blob/main/docs/Technische-Dokumentation.md
+    about: Warum die App etwas so tut, wie sie es tut – inklusive aller Messwerte.

@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Bauen und testen
+    # AlfredHelp verlangt das macOS-26-SDK (Package.swift: platforms .macOS("26.0")).
+    # Sobald GitHub ein festes Abbild dafür anbietet, gehört es hier eingetragen
+    # statt `latest` – „latest" wandert und bricht den Lauf ohne Vorwarnung.
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Werkzeuge zeigen
+        run: |
+          sw_vers
+          xcodebuild -version || true
+          swift --version
+
+      - name: Abhängigkeiten zwischenspeichern
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: ${{ runner.os }}-swiftpm-${{ hashFiles('Package.swift', 'Package.resolved') }}
+          restore-keys: ${{ runner.os }}-swiftpm-
+
+      - name: Bauen
+        run: swift build -c release --product AlfredHelp
+
+      # Läuft ohne Ollama und ohne GPU: die Tests, die ein Modell bräuchten,
+      # sind bewusst keine Unit-Tests, sondern liegen unter Benchmarks/.
+      - name: Testen
+        run: swift test
+
+      - name: Programmbündel bauen
+        run: ./build.sh
+
+      - name: Bündel prüfen
+        run: |
+          test -x dist/AlfredHelp.app/Contents/MacOS/AlfredHelp
+          test -f dist/AlfredHelp.app/Contents/Info.plist
+          codesign --verify --verbose=1 dist/AlfredHelp.app
+
+      - name: Bündel als Artefakt anhängen
+        uses: actions/upload-artifact@v4
+        with:
+          name: AlfredHelp-app-${{ github.sha }}
+          path: dist/
+          retention-days: 14

@@ -19,6 +19,18 @@ jobs:
     name: Archiv bauen und Entwurf anlegen
     runs-on: macos-latest
 
+    # Die Geheimnisse stehen hier und nicht erst in der jeweiligen Stufe: der
+    # `secrets`-Kontext ist in einer Step-Bedingung nicht verfügbar – ein
+    # Workflow, der ihn dort benutzt, wird von GitHub gar nicht erst gestartet.
+    # Über den Job-`env` sind die Werte in `if:` dagegen sichtbar.
+    env:
+      CERT_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+      CERT_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+      NOTARY_KEY: ${{ secrets.NOTARY_API_KEY }}
+      NOTARY_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
+      NOTARY_ISSUER: ${{ secrets.NOTARY_API_ISSUER }}
+
     steps:
       - uses: actions/checkout@v4
 
@@ -41,12 +53,7 @@ jobs:
       # jedem Update erneut erteilen. Für eine echte Veröffentlichung gehören
       # die Geheimnisse hinterlegt (siehe GitHub/Release/Release-Checkliste.md).
       - name: Signaturidentität einspielen
-        # `secrets` und nicht `env`: ein `env:`-Block der Stufe selbst ist in
-        # ihrer eigenen `if`-Bedingung noch nicht sichtbar.
-        if: ${{ secrets.MACOS_CERTIFICATE_P12 != '' }}
-        env:
-          CERT_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
-          CERT_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        if: ${{ env.CERT_P12 != '' }}
         run: |
           KEYCHAIN="$RUNNER_TEMP/build.keychain"
           KEYCHAIN_PASSWORD="$(uuidgen)"
@@ -63,15 +70,11 @@ jobs:
 
       - name: Bauen
         env:
-          CODESIGN_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          CODESIGN_IDENTITY: ${{ env.SIGNING_IDENTITY }}
         run: ./build.sh
 
       - name: Notarisieren
-        if: ${{ secrets.NOTARY_API_KEY != '' }}
-        env:
-          NOTARY_KEY: ${{ secrets.NOTARY_API_KEY }}
-          NOTARY_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
-          NOTARY_ISSUER: ${{ secrets.NOTARY_API_ISSUER }}
+        if: ${{ env.NOTARY_KEY != '' }}
         run: |
           echo "$NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
           ditto -c -k --keepParent dist/AlfredHelp.app "$RUNNER_TEMP/notarize.zip"

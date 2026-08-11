@@ -50,8 +50,13 @@ if [ -z "$IDENTITY" ]; then
     # Anforderung lautet dann `certificate root = H"…"` statt `cdhash`, und
     # genau das lässt die Freigabe einen Neubau überleben. Deshalb wird nach
     # dem Fingerabdruck gesucht statt nach Gültigkeit.
+    # `|| true` ist hier nicht Bequemlichkeit, sondern nötig: Das Skript läuft
+    # unter `set -euo pipefail`, und findet `grep` keine solche Identität,
+    # bricht die Zuweisung den ganzen Bau ab – ausgerechnet auf jedem Rechner,
+    # der die Identität nicht hat und deshalb den Ad-hoc-Weg unten nehmen
+    # sollte. Genau daran scheiterte der Bau auf einem frischen Klon.
     FINGERPRINT="$(security find-identity 2>/dev/null \
-      | grep "AlfredHelp Local Signing" | head -1 | awk '{print $2}')"
+      | grep "AlfredHelp Local Signing" | head -1 | awk '{print $2}' || true)"
     if [ -n "$FINGERPRINT" ]; then
       IDENTITY="$FINGERPRINT"
       echo "  Signaturidentität: AlfredHelp Local Signing ($FINGERPRINT)"

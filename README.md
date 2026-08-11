@@ -1,138 +1,146 @@
 # AlfredHelp
 
-**Dein Mac hört mit, übersetzt live ins Deutsche und beantwortet Fragen der
-Gegenseite – vollständig lokal, ohne Konto, ohne Cloud, ohne Internetverbindung
-im Betrieb.**
+**Your Mac listens in, translates live into German, and answers the other
+side's questions — entirely locally, with no account, no cloud, and no internet
+connection while running.**
 
 [![CI](https://github.com/Fvulcan/AlfredHelp/actions/workflows/ci.yml/badge.svg)](https://github.com/Fvulcan/AlfredHelp/actions/workflows/ci.yml)
-[![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](LICENSE)
-[![Plattform](https://img.shields.io/badge/Plattform-macOS%2026%2B-lightgrey.svg)](#voraussetzungen)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-macOS%2026%2B-lightgrey.svg)](#requirements)
 
 <sub>GitHub-FVulcan</sub>
 
-Es spielt keine Rolle, aus welcher Anwendung der Ton kommt: Microsoft Teams,
-Zoom, Discord, ein Browser-Tab, ein Video. Erfasst wird, was der Mac abspielt.
+It does not matter which application the sound comes from: Microsoft Teams,
+Zoom, Discord, a browser tab, a video. What gets captured is whatever the Mac
+plays.
+
+> **The app itself is in German.** Its target audience is German speakers who
+> sit in English-language meetings: it translates *into* German and answers *in*
+> German. Buttons, notices and the answer cards are German throughout, and there
+> is no language switch. This README and [CONTRIBUTING.md](CONTRIBUTING.md) are
+> in English so the code stays approachable — the product is not.
 
 ---
 
-## Was es tut
+## What it does
 
-- **Hört jeden Systemton mit.** Über ScreenCaptureKit, unabhängig von der App,
-  die ihn abspielt. Für dich bleibt der Ton unverändert hörbar.
-- **Übersetzt live ins Deutsche.** Satzweise, während gesprochen wird.
-- **Erkennt Fragen der Gegenseite selbst** – zweistufig, Heuristik zuerst, das
-  Sprachmodell nur im Graubereich.
-- **Schreibt eine vorlesbare Antwort.** Oben der Satz zum Vorlesen, darunter
-  aufklappbar Begründung, Zahlen und Randfälle.
-- **Bleibt unsichtbar bei Bildschirmfreigaben.** Wer deinen Bildschirm in Teams
-  oder Zoom sieht, sieht AlfredHelp nicht.
+- **Listens to all system audio.** Via ScreenCaptureKit, independent of the app
+  playing it. You keep hearing the sound unchanged.
+- **Translates into German live.** Sentence by sentence, while people speak.
+- **Detects the other side's questions on its own** — two stages, heuristics
+  first, the language model only for the grey zone.
+- **Writes an answer you can read out.** The sentence to say out loud on top,
+  reasoning, figures and edge cases collapsed underneath.
+- **Stays invisible during screen sharing.** Whoever sees your screen in Teams
+  or Zoom does not see AlfredHelp.
 
 ---
 
 ## Installation
 
-**`AlfredHelp.app` herunterladen, in den Programme-Ordner ziehen, öffnen.**
-Mehr nicht.
+**Download `AlfredHelp.app`, drag it into your Applications folder, open it.**
+That is all.
 
-Beim ersten Start beschafft AlfredHelp selbst, was auf diesem Mac fehlt:
+On first launch AlfredHelp fetches whatever is missing on that Mac:
 
-| Was | Woher | Größe |
+| What | From where | Size |
 |---|---|---|
-| Ollama | offizielles, notarisiertes Bündel von ollama.com | ~180 MB |
-| Sprachmodell `gemma3:4b` | über Ollama | 3,3 GB |
-| Erkennungsdaten der Sprache | Apples geräteinterne Modelle | je nach Sprache |
+| Ollama | official, notarised bundle from ollama.com | ~180 MB |
+| Language model `gemma3:4b` | via Ollama | 3.3 GB |
+| Speech recognition assets | Apple's on-device models | depends on language |
 
-Der Fortschritt steht im Einrichtungsfenster und in der Menüleiste. **Vorhandenes
-wird nie angefasst**: Wer Ollama schon hat oder eigene Modelle liegen hat,
-bekommt keinen einzigen Download.
+Progress is shown in the setup window and in the menu bar. **Anything already
+present is never touched**: if you already have Ollama or your own models, you
+get no download at all.
 
-Das geladene Ollama wird vor der Installation geprüft – nicht nur auf eine heile
-Signatur, sondern auf die richtige: Entwickler-ID-Signatur **und** die
-Team-Kennung des Herstellers (`3MU9H2V9Y9`). Stimmt eines davon nicht, wird es
-verworfen statt installiert. Abschaltbar unter *Einstellungen › Modelle ›
-Dienst*.
+The downloaded Ollama is verified before installation — not merely for an intact
+signature, but for the *right* one: a Developer ID signature **and** the
+vendor's team identifier (`3MU9H2V9Y9`). If either fails, it is discarded rather
+than installed. Can be switched off under *Einstellungen › Modelle › Dienst*.
 
-Das einzige, was AlfredHelp **nicht** selbst erledigen kann, ist die Freigabe
-für die Systemtonaufnahme – die erteilt nur macOS auf deinen Klick hin. Das
-Einrichtungsfenster führt dich hindurch und prüft danach mit echten Tonproben
-nach, ob sie wirklich greift.
+The one thing AlfredHelp **cannot** do for you is grant the system-audio
+recording permission — only macOS can, and only on your click. The setup window
+walks you through it and afterwards verifies with real audio samples that it
+actually took effect.
 
-### Voraussetzungen
+### Requirements
 
-- macOS 26 oder neuer, Apple Silicon
-- 16 GB Arbeitsspeicher für `gemma3:4b`, 24 GB für `gemma3:12b`
-- Internet **nur** für die einmalige Einrichtung
+- macOS 26 or newer, Apple silicon
+- 16 GB RAM for `gemma3:4b`, 24 GB for `gemma3:12b`
+- Internet **only** for the one-time setup
 
 ---
 
-## Bedienung
+## Usage
 
 | | |
 |---|---|
-| `⌥⌘L` | Mithören starten / stoppen |
-| `⌥⌘O` | Fenster ein- / ausblenden |
-| `⌥⌘A` | Antwort zur letzten Äußerung erzwingen |
+| `⌥⌘L` | Start / stop listening |
+| `⌥⌘O` | Show / hide the window |
+| `⌥⌘A` | Force an answer to the last utterance |
 
-Wurde eine Frage nicht erkannt, trägt jede Zeile der Gegenseite rechts eine
-Sprechblase (？): ein Klick beantwortet genau diese Äußerung, ohne dass die
-automatische Erkennung noch dazwischenfunken kann.
-
----
-
-## Datenschutz
-
-- Der Ton wird im System abgegriffen und **nie auf die Festplatte geschrieben**.
-- Die Spracherkennung nutzt Apples geräteinterne Modelle.
-- Übersetzung, Frageerkennung und Antworten laufen über Ollama auf `127.0.0.1`.
-  Es gibt in dieser Anwendung **keinen zweiten Netzwerkpfad** – der HTTP-Client
-  ist auf Loopback festgelegt und ohne Proxy konfiguriert.
-- Netzwerkzugriff nach außen gibt es an **genau einer** Stelle: dem Download von
-  Ollama bei der Ersteinrichtung. Danach nie wieder.
-- Gesprächsprotokolle landen nur lokal unter
-  `~/Library/Application Support/AlfredHelp/Protokolle` – abschaltbar.
-
-Nachprüfbar: `AlfredHelp --privacy-check` nimmt den Bildschirm auf und vergleicht
-Bildpunkte, mit Gegenprobe, damit der Test nicht bloß immer „bestanden" sagt.
+If a question went undetected, every line from the other side carries a speech
+bubble (？) on the right: one click answers that exact utterance, with no way
+for the automatic detection to override it.
 
 ---
 
-## Gemessen, nicht behauptet
+## Privacy
 
-Jede Zahl in diesem Projekt stammt aus `Benchmarks/`, nicht aus einem Bauchgefühl.
+- Audio is tapped in the system and **never written to disk**.
+- Speech recognition uses Apple's on-device models.
+- Translation, question detection and answers all run through Ollama on
+  `127.0.0.1`. There is **no second network path** in this application — the
+  HTTP client is pinned to loopback and configured without a proxy.
+- Outbound network access happens in exactly **one** place: downloading Ollama
+  during first-time setup. Never again afterwards.
+- Conversation transcripts stay local under
+  `~/Library/Application Support/AlfredHelp/Protokolle` — and can be turned off.
 
-**Frageerkennung** – 162 gelabelte DE/EN-Beispiele, die Heuristik-Stufe läuft bei
-jedem `swift test`:
+Verifiable: `AlfredHelp --privacy-check` records the screen and compares pixels,
+with a control run so the test cannot simply always report "passed".
+
+---
+
+## Measured, not claimed
+
+Every number in this project comes out of `Benchmarks/`, not out of a gut
+feeling.
+
+**Question detection** — 162 labelled German/English examples; the heuristic
+stage runs on every `swift test`:
 
 | | |
 |---|---|
-| Precision / Recall | **1,000 / 1,000** |
-| Sofort-Fehlalarme | **0** |
-| Erkennungszeit Median | **0 ms** nach Satzende |
+| Precision / recall | **1.000 / 1.000** |
+| Immediate false positives | **0** |
+| Median detection time | **0 ms** after end of sentence |
 
-**Erkennungslatenz** – gemessen mit `--recognition-latency`, nachdem die
-Finalisierung an den Tonpegel statt an die Texthypothese gehängt wurde:
+**Recognition latency** — measured with `--recognition-latency`, after
+finalisation was tied to the audio level instead of the text hypothesis:
 
-| Äußerung | vorher | nachher |
+| Utterance | before | after |
 |---|---:|---:|
-| „Wie lange dauert eine vollständige Neuindizierung …?" | 4 451 ms | **782 ms** |
-| „Und was kostet uns das im Monat?" | 6 991 ms | **1 048 ms** |
+| "How long does a full reindex of production take?" | 4,451 ms | **782 ms** |
+| "And what does that cost us per month?" | 6,991 ms | **1,048 ms** |
 
-**Modelle** – Abdeckung geforderter Kernpunkte über acht Fachfragen, Durchsatz
-parallel gemessen:
+**Models** — coverage of required key points across eight technical questions,
+throughput measured alongside:
 
-| Modell | Antwortqualität | Tempo | Größe |
+| Model | Answer quality | Speed | Size |
 |---|---|---|---:|
-| **gemma3:12b** | ●●●●● 100 % | ●●●○○ 14 Tok/s | 8,1 GB |
-| qwen3:14b | ●●●●● 96 % | ●●○○○ 9 Tok/s | 9,3 GB |
-| gemma3:4b | ●●●●○ 94 % | ●●●●○ 24 Tok/s | 3,3 GB |
-| llama3.2:3b | ●●●○○ 88 % | ●●●●● 32 Tok/s | 2,0 GB |
+| **gemma3:12b** | ●●●●● 100 % | ●●●○○ 14 tok/s | 8.1 GB |
+| qwen3:14b | ●●●●● 96 % | ●●○○○ 9 tok/s | 9.3 GB |
+| gemma3:4b | ●●●●○ 94 % | ●●●●○ 24 tok/s | 3.3 GB |
+| llama3.2:3b | ●●●○○ 88 % | ●●●●● 32 tok/s | 2.0 GB |
 
-Vollständige Tabelle und Methodik in
-[`docs/Technische-Dokumentation.md`](docs/Technische-Dokumentation.md).
+Full table and methodology in
+[`docs/Technische-Dokumentation.md`](docs/Technische-Dokumentation.md)
+(in German).
 
 ---
 
-## Selbst bauen
+## Building it yourself
 
 ```bash
 git clone https://github.com/Fvulcan/AlfredHelp.git
@@ -141,11 +149,11 @@ cd AlfredHelp
 open dist/AlfredHelp.app
 ```
 
-Ein Hinweis, der Zeit spart: **ohne Entwicklerzertifikat wird ad-hoc signiert**,
-und macOS bindet die Freigabe für die Systemtonaufnahme an die Prüfsumme des
-Programms. Nach jedem Neubau ist sie damit weg, und die Aufnahme liefert nur
-noch Stille. `build.sh` erklärt beim ersten Mal, wie man sich einmalig eine
-selbstsignierte Identität anlegt, die das Problem dauerhaft löst.
+One hint that saves time: **without a developer certificate the build is ad-hoc
+signed**, and macOS ties the system-audio permission to the program's checksum.
+After every rebuild it is therefore gone, and capture delivers nothing but
+silence. On its first run `build.sh` explains how to create a one-off
+self-signed identity that solves this for good.
 
 Tests:
 
@@ -155,33 +163,34 @@ swift test
 
 ---
 
-## Projektaufbau
+## Project layout
 
 ```
-Sources/AlfredHelpCore/    Audio, Erkennung, Pipeline, Ollama, Ersteinrichtung
-Sources/AlfredHelpApp/     Menüleiste, Overlay, Einstellungen
-Tests/                     97 Tests, darunter der Frageerkennungs-Benchmark
-Benchmarks/                Messskripte und Datensätze
-Windows-Portierung/        Vollständige Spezifikation für eine Windows-Fassung
+Sources/AlfredHelpCore/    Audio, recognition, pipeline, Ollama, first-run setup
+Sources/AlfredHelpApp/     Menu bar, overlay, settings
+Tests/                     97 tests, including the question-detection benchmark
+Benchmarks/                Measurement scripts and datasets
+Windows-Portierung/        Full specification for a Windows port (in German)
 ```
 
 ---
 
-## Mitmachen
+## Contributing
 
-Fehler und Wünsche gern als [Issue](https://github.com/Fvulcan/AlfredHelp/issues).
-Was bei Änderungen zu beachten ist, steht in [CONTRIBUTING.md](CONTRIBUTING.md) –
-kurz gefasst: die Oberfläche ist deutsch, Messwerte werden nicht geschätzt, und
-neue Schwellenwerte brauchen eine Zahl aus `Benchmarks/`.
+Bugs and requests are welcome as an
+[issue](https://github.com/Fvulcan/AlfredHelp/issues) — in English or German.
+What to watch out for is in [CONTRIBUTING.md](CONTRIBUTING.md); in short: the
+product's interface stays German, numbers are measured rather than estimated,
+and any new threshold needs a figure from `Benchmarks/`.
 
-Sicherheitslücken bitte **nicht** als Issue, sondern über den Weg in
+Security issues please **not** as an issue, but via the route described in
 [SECURITY.md](SECURITY.md).
 
 ---
 
-## Lizenz
+## License
 
 [MIT](LICENSE) · © 2026 FVulcan
 
-AlfredHelp lädt bei der Ersteinrichtung Ollama herunter. Ollama ist ein eigenes
-Projekt mit eigener Lizenz (MIT) und gehört nicht zu dieser Software.
+AlfredHelp downloads Ollama during first-time setup. Ollama is a separate
+project under its own licence (MIT) and is not part of this software.

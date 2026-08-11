@@ -1,6 +1,9 @@
 # Build
 .build/
-dist/
+# Mit führendem Schrägstrich, sonst greift das Muster auch auf
+# `Resources/dist/` – und genau dort liegt die Nutzerdokumentation, die
+# build.sh dem Bündel beilegt. Ohne sie bricht der Bau eines frischen Klons ab.
+/dist/
 *.xcodeproj
 *.xcworkspace
 .swiftpm/
@@ -14,6 +17,9 @@ DerivedData/
 Benchmarks/results.json
 Benchmarks/__pycache__/
 *.pyc
+
+# Lokale Werkzeugkonfiguration – gehört auf diesen Rechner, nicht ins Repo
+.claude/settings.local.json
 
 # Signatur und Zugangsdaten dürfen nie eingecheckt werden
 *.p12

@@ -4,10 +4,27 @@ im Betrieb.**
 
 Erste Veröffentlichung.
 
+## Zuerst: diese Fassung ist nicht notarisiert
+
+Sie ist signiert, aber nicht bei Apple notarisiert – dafür braucht es eine
+kostenpflichtige Entwickler-ID. Beim ersten Öffnen sagt macOS deshalb, die App
+stamme von einem *nicht verifizierten Entwickler*.
+
+**So öffnest du sie trotzdem:** Rechtsklick auf `AlfredHelp.app` → *Öffnen* →
+im Dialog nochmals *Öffnen*. Das ist einmalig nötig; danach startet sie normal.
+
+Wem das zu weit geht: `./build.sh` baut dieselbe App aus dem Quelltext, den du
+hier vollständig einsehen kannst.
+
+Und ein zweiter Punkt, der später Zeit spart: Weil die Signatur nicht von einer
+Entwickler-ID stammt, bindet macOS die Freigabe für die Systemtonaufnahme an die
+Prüfsumme des Programms. Nach einem Update muss sie deshalb **erneut erteilt**
+werden – die App meldet sich in dem Fall von selbst.
+
 ## Installieren
 
 `AlfredHelp.zip` laden, entpacken, `AlfredHelp.app` in den Programme-Ordner
-ziehen, öffnen. **Mehr nicht.**
+ziehen, öffnen (beim ersten Mal per Rechtsklick, siehe oben). **Mehr nicht.**
 
 Was auf deinem Mac fehlt, holt sich die App beim ersten Start selbst: Ollama
 (~180 MB, geprüft gegen die Signatur des Herstellers), das Sprachmodell

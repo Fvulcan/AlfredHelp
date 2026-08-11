@@ -1,112 +1,114 @@
-# Mitmachen
+# Contributing
 
-Danke fürs Hinsehen. Dieses Projekt hat ein paar Eigenheiten, die nicht
-selbsterklärend sind – wer sie kennt, spart sich eine Runde.
+Thanks for looking. This project has a few quirks that are not self-evident —
+knowing them up front saves you a round trip.
 
 ---
 
-## Womit anfangen
+## Getting started
 
 ```bash
 git clone https://github.com/Fvulcan/AlfredHelp.git
 cd AlfredHelp
-swift test        # 97 Tests, läuft ohne Ollama und ohne GPU
-./build.sh        # baut dist/AlfredHelp.app
+swift test        # 97 tests, runs without Ollama and without a GPU
+./build.sh        # builds dist/AlfredHelp.app
 ```
 
-Voraussetzung ist macOS 26 mit Swift 6.4 oder neuer.
+Requires macOS 26 with Swift 6.4 or newer.
 
 ---
 
-## Die vier Regeln, die hier gelten
+## The four rules that apply here
 
-### 1. Die Oberfläche ist deutsch
+### 1. The user interface is German
 
-Jeder Text, den ein Nutzer zu sehen bekommt, ist deutsch – Knöpfe, Meldungen,
-Fehlertexte, Protokollzeilen im Export. Typnamen, Funktionsnamen und Kommentare
-sind gemischt: der Quelltext folgt darin dem, was in der jeweiligen Datei schon
-steht. Beides ist in Ordnung, ein Bruch innerhalb einer Datei nicht.
+Every piece of text a user gets to see is German — buttons, notices, error
+messages, the lines in an exported transcript. Type names, function names and
+comments are mixed: the source follows whatever the file it lives in already
+does. Either is fine; switching languages *within* one file is not.
 
-### 2. Zahlen werden gemessen, nicht geschätzt
+This rule is about the product, not about you. Issues and pull requests in
+English are welcome — this document is in English for exactly that reason.
 
-Im Quelltext stehen viele Schwellen, Ranglisten und Latenzangaben. Keine davon
-ist geraten – jede stammt aus `Benchmarks/`. Wer einen Wert ändert, ändert auch
-die Messung oder legt die neue daneben:
+### 2. Numbers are measured, not estimated
 
-| Was | Womit |
+The source is full of thresholds, rankings and latency figures. None of them
+were guessed — every one comes out of `Benchmarks/`. If you change a value, you
+change the measurement too, or you put the new one next to it:
+
+| What | Measured with |
 |---|---|
-| Modellrangliste, Abdeckung, Durchsatz | `Benchmarks/benchmark.py` |
-| Frageerkennung, Konfusionsmatrix | `Benchmarks/frage_benchmark.sh`, Datensatz `frageerkennung.json` |
-| Erkennungslatenz | `AlfredHelp --recognition-latency <datei> <sprache>` |
-| Antwortformat | `Benchmarks/antwort_ab.py` |
+| Model ranking, coverage, throughput | `Benchmarks/benchmark.py` |
+| Question detection, confusion matrix | `Benchmarks/frage_benchmark.sh`, dataset `frageerkennung.json` |
+| Recognition latency | `AlfredHelp --recognition-latency <file> <language>` |
+| Answer format | `Benchmarks/antwort_ab.py` |
 
-Der Heuristik-Teil der Frageerkennung läuft bei jedem `swift test` mit und hält
-Gate-Recall 1,000 bei 0 Sofort-Fehlalarmen. Wer die Heuristik anfasst und diese
-Schwelle reißt, sieht es sofort.
+The heuristic stage of question detection runs on every `swift test` and holds
+gate recall 1.000 at 0 immediate false positives. Touch the heuristic and break
+that threshold, and you will know right away.
 
-Für den vollen Pfad braucht es eine **freie GPU**. Unter der Last eines
-laufenden Calls gemessene Latenzen sind wertlos.
+The full path needs a **free GPU**. Latencies measured while a call is running
+are worthless.
 
-### 3. Nichts verlässt den Mac
+### 3. Nothing leaves the Mac
 
-Es gibt in dieser Anwendung genau **zwei** Netzwerkpfade, und beide sind
-Absicht:
+This application has exactly **two** network paths, and both are deliberate:
 
-1. `OllamaClient` – fest auf `127.0.0.1`, ohne Proxy konfiguriert.
-2. `OllamaInstaller` – lädt einmalig Ollama, prüft Signatur und Team-Kennung
-   und installiert erst dann.
+1. `OllamaClient` — pinned to `127.0.0.1`, configured without a proxy.
+2. `OllamaInstaller` — fetches Ollama once, verifies signature and team
+   identifier, and only then installs.
 
-Ein dritter Pfad wird nicht angenommen. Gesprächsinhalte gehören auf keinen von
-beiden.
+A third path will not be accepted. Conversation content belongs on neither of
+the two.
 
-### 4. Signatur beachten
+### 4. Mind the signature
 
-Ohne Entwicklerzertifikat wird ad-hoc signiert, und macOS bindet die Freigabe
-für die Systemtonaufnahme an die Prüfsumme des Programms. Nach jedem Neubau ist
-sie damit weg – und die Aufnahme liefert **keinen Fehler**, sondern stumme
-Tonpuffer. Wer „es transkribiert nichts mehr" meldet, ohne das ausgeschlossen zu
-haben, meldet meistens genau das.
+Without a developer certificate the app is ad-hoc signed, and macOS ties the
+system-audio recording permission to the program's checksum. After every rebuild
+that permission is gone — and the capture does **not** report an error, it just
+delivers silent buffers. Most reports of "it stopped transcribing" are this, and
+nothing else.
 
-`build.sh` erklärt beim ersten Lauf, wie man sich einmalig eine selbstsignierte
-Identität namens *AlfredHelp Local Signing* anlegt. Danach überlebt die Freigabe
-jeden Neubau.
+On its first run `build.sh` explains how to create a one-off self-signed
+identity called *AlfredHelp Local Signing*. After that the permission survives
+every rebuild.
 
 ---
 
-## Änderungen einreichen
+## Submitting changes
 
-1. Zweig von `main` abzweigen.
-2. `swift test` muss grün sein.
-3. Was am Verhalten sichtbar ist, gehört in `CHANGELOG.md` unter
+1. Branch off `main`.
+2. `swift test` must be green.
+3. Anything visible in behaviour belongs in `CHANGELOG.md` under
    *Unveröffentlicht*.
-4. Pull Request aufmachen, die Vorlage ausfüllen.
+4. Open a pull request and fill in the template.
 
-Commit-Titel im Imperativ und auf den Punkt: *Erkennungslatenz an den Tonpegel
-hängen*, nicht *Änderungen an der Pipeline*.
+Commit subjects in the imperative and to the point: *Tie recognition latency to
+the audio level*, not *Changes to the pipeline*.
 
-### Was gute Änderungen von mühsamen unterscheidet
+### What separates a good change from a laborious one
 
-**Gern gesehen:** ein Fehlerbericht mit `--selftest`-Ausgabe; ein neuer Fall im
-Datensatz `frageerkennung.json` samt Label; eine Messung, die eine bestehende
-Behauptung widerlegt.
+**Welcome:** a bug report with `--selftest` output; a new case in the
+`frageerkennung.json` dataset together with its label; a measurement that
+disproves an existing claim.
 
-**Braucht vorher ein Issue:** neue Abhängigkeiten (das Projekt hat bewusst
-keine), ein weiterer Netzwerkpfad, das Abschalten der Fensterverdeckung bei
-Bildschirmfreigaben.
+**Open an issue first:** new dependencies (the project deliberately has none),
+an additional network path, disabling the window's invisibility during screen
+sharing.
 
 ---
 
-## Fehler melden
+## Reporting bugs
 
-Bitte die Vorlage benutzen und diese Ausgabe beilegen:
+Please use the template and include this output:
 
 ```bash
 "/Applications/AlfredHelp.app/Contents/MacOS/AlfredHelp" --selftest
 ```
 
-Sie sagt in wenigen Zeilen, ob Ollama läuft, ob ein Modell da ist, ob die
-Audiofreigabe wirklich greift und ob die Spracherkennung verfügbar ist. Das
-beantwortet die meisten Rückfragen, bevor sie gestellt werden.
+In a few lines it says whether Ollama is running, whether a model is present,
+whether the audio permission actually works, and whether speech recognition is
+available. That answers most follow-up questions before they get asked.
 
-**Keine Transkripte, keine Gesprächsinhalte in Issues.** Wenn ein Fehler nur an
-einem bestimmten Satz auftritt, reicht ein nachgestellter Beispielsatz.
+**No transcripts, no conversation content in issues.** If a bug only shows up on
+one particular sentence, a re-created example sentence is enough.

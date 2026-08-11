@@ -1,95 +1,96 @@
-# Sicherheit
+# Security
 
-## Lücken melden
+## Reporting a vulnerability
 
-**Bitte nicht als öffentliches Issue.** Stattdessen über GitHubs vertraulichen
-Weg:
+**Please do not open a public issue.** Use GitHub's confidential channel
+instead:
 
-*Security → Report a vulnerability* unter
+*Security → Report a vulnerability* at
 <https://github.com/Fvulcan/AlfredHelp/security/advisories/new>
 
-Das ist der einzige Meldeweg – er geht direkt und nicht öffentlich an den
-Betreuer des Projekts.
+That is the only reporting route — it goes directly and privately to the
+project's maintainer.
 
-Antwort in der Regel innerhalb von sieben Tagen. Wer eine Lücke meldet, wird auf
-Wunsch im Hinweis genannt.
+Expect a reply within seven days as a rule. Anyone reporting a vulnerability
+will be credited in the advisory on request.
 
-## Unterstützte Fassungen
+## Supported versions
 
-| Fassung | Wird versorgt |
+| Version | Supported |
 |---|---|
 | 1.0.x | ✅ |
-| älter | – |
+| older | – |
 
 ---
 
-## Was diese Anwendung tut, und was nicht
+## What this application does, and what it does not
 
-Das ist keine Werbung, sondern die Angriffsfläche – sie gehört benannt.
+This is not marketing copy — it is the attack surface, and it deserves to be
+spelled out.
 
-### Ton
+### Audio
 
-Der Systemton wird über ScreenCaptureKit abgegriffen und **nie auf die
-Festplatte geschrieben**. Die Spracherkennung läuft in Apples geräteinternen
-Modellen.
+System audio is tapped via ScreenCaptureKit and **never written to disk**.
+Speech recognition runs inside Apple's on-device models.
 
-### Netzwerk
+### Network
 
-Es gibt genau **zwei** ausgehende Pfade:
+There are exactly **two** outbound paths:
 
-1. **`127.0.0.1:11434`** – Ollama. Der HTTP-Client ist fest auf Loopback
-   gesetzt und mit leerem Proxy-Wörterbuch konfiguriert, damit auch ein
-   systemweit eingetragener Proxy diesen Verkehr nie zu sehen bekommt.
-   Gesprächsinhalte gehen ausschließlich hierhin.
+1. **`127.0.0.1:11434`** — Ollama. The HTTP client is pinned to loopback and
+   configured with an empty proxy dictionary, so that even a system-wide proxy
+   never gets to see this traffic. Conversation content goes here and nowhere
+   else.
 
-2. **`ollama.com` / `github.com`** – einmalig bei der Ersteinrichtung, um
-   Ollama zu laden. Es werden dabei **keine Daten gesendet**, nur eine Datei
-   geholt. Danach nie wieder.
+2. **`ollama.com` / `github.com`** — once, during first-time setup, to fetch
+   Ollama. **No data is sent** in the process, a file is only retrieved. Never
+   again afterwards.
 
-Ein dritter Pfad existiert nicht.
+A third path does not exist.
 
-### Die Ersteinrichtung
+### First-time setup
 
-Das ist die heikelste Stelle der Anwendung: Sie lädt fremden Code aus dem Netz
-und legt ihn in den Programme-Ordner. Deshalb ist sie so gebaut:
+This is the most delicate part of the application: it downloads foreign code
+from the internet and places it in the Applications folder. That is why it is
+built the way it is:
 
-- Geladen wird nur vom offiziellen Ort des Herstellers, über TLS.
-- **Vor** jedem Schreibzugriff außerhalb des temporären Ordners wird geprüft:
-  `codesign --verify --deep --strict`, dann die Team-Kennung `3MU9H2V9Y9` und
-  eine Entwickler-ID-Signatur. Eine bloß *heile* Signatur genügt nicht – ein
-  beliebiges anderes, sauber signiertes Programm fällt durch. Das ist als Test
-  festgehalten (`Tests/AlfredHelpCoreTests/SetupTests.swift`).
-- Erst danach wird der Quarantäne-Merker entfernt. Was Gatekeeper prüfen würde,
-  ist zu diesem Zeitpunkt bereits geprüft.
-- Ohne Administratorrechte wird nach `~/Programme` ausgewichen. Es gibt **keine**
-  Passwortabfrage und keinen privilegierten Helfer.
-- Eine bestehende Installation wird nie ersetzt oder angefasst.
+- Downloads happen only from the vendor's official location, over TLS.
+- **Before** any write outside the temporary directory it is verified:
+  `codesign --verify --deep --strict`, then the team identifier `3MU9H2V9Y9`
+  and a Developer ID signature. A merely *intact* signature is not enough — any
+  other properly signed application fails this check. That is pinned down by
+  tests (`Tests/AlfredHelpCoreTests/SetupTests.swift`).
+- Only then is the quarantine flag removed. Whatever Gatekeeper would check has
+  already been checked at that point.
+- Without administrator rights it falls back to `~/Applications`. There is **no**
+  password prompt and no privileged helper.
+- An existing installation is never replaced or touched.
 
-Abschaltbar unter *Einstellungen › Modelle › Dienst*. Dann meldet die App nur
-noch, was fehlt.
+Can be switched off under *Einstellungen › Modelle › Dienst*. The app then only
+reports what is missing.
 
-### Berechtigungen
+### Permissions
 
-| Berechtigung | Wofür |
+| Permission | Used for |
 |---|---|
-| Bildschirm- & Systemaudioaufnahme | den Ton der Gegenseite hören |
-| Mikrofon | optional, für den eigenen Gesprächskontext |
-| Spracherkennung | Apples geräteinterne Modelle |
+| Screen & System Audio Recording | hearing the other side |
+| Microphone | optional, for your own side of the conversation |
+| Speech Recognition | Apple's on-device models |
 
-Ein Sandkasten ist nicht aktiv: Die Anwendung startet Ollama als eigenen Prozess
-und schreibt bei der Ersteinrichtung in den Programme-Ordner. Beides geht in
-einem Sandkasten nicht.
+The App Sandbox is not enabled: the application starts Ollama as its own process
+and writes to the Applications folder during first-time setup. Neither is
+possible inside a sandbox.
 
-### Was lokal gespeichert wird
+### What is stored locally
 
-`~/Library/Application Support/AlfredHelp/Protokolle` – nur Gesprächsprotokolle,
-nur wenn eingeschaltet, abschaltbar in den Einstellungen. Sonst nichts.
+`~/Library/Application Support/AlfredHelp/Protokolle` — conversation transcripts
+only, only when enabled, and switchable off in the settings. Nothing else.
 
 ---
 
-## Bekannte Einschränkung
+## Known limitation
 
-Ohne Entwicklerzertifikat gebaute Fassungen sind ad-hoc signiert. macOS bindet
-die Audiofreigabe dann an die Prüfsumme des Programms, die sich mit jedem Bau
-ändert. Das ist eine Unbequemlichkeit, keine Lücke – aber es erklärt, warum
-veröffentlichte Fassungen signiert und notarisiert sein müssen.
+Builds made without a developer certificate are ad-hoc signed. macOS then ties
+the audio permission to the program's checksum, which changes with every build.
+That is an inconvenience rather than a vulnerability — but it is why published
+builds have to be signed and notarised.

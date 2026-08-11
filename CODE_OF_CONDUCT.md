@@ -1,73 +1,73 @@
-# Verhaltenskodex für Mitwirkende
+# Contributor Covenant Code of Conduct
 
-## Unser Versprechen
+## Our Pledge
 
-Wir als Mitglieder, Mitwirkende und Verantwortliche machen die Teilnahme an
-unserem Projekt und unserer Gemeinschaft zu einer belästigungsfreien Erfahrung
-für alle – unabhängig von Alter, Körpergröße, sichtbarer oder unsichtbarer
-Behinderung, ethnischer Zugehörigkeit, Geschlechtsmerkmalen,
-Geschlechtsidentität und -ausdruck, Erfahrungsgrad, Ausbildung,
-sozioökonomischem Status, Nationalität, persönlichem Erscheinungsbild, Rasse,
-Religion oder sexueller Identität und Orientierung.
+We as members, contributors, and leaders pledge to make participation in our
+community a harassment-free experience for everyone, regardless of age, body
+size, visible or invisible disability, ethnicity, sex characteristics, gender
+identity and expression, level of experience, education, socio-economic status,
+nationality, personal appearance, race, religion, or sexual identity and
+orientation.
 
-Wir verpflichten uns, so zu handeln und zu interagieren, dass eine offene,
-einladende, vielfältige, inklusive und gesunde Gemeinschaft entsteht.
+We pledge to act and interact in ways that contribute to an open, welcoming,
+diverse, inclusive, and healthy community.
 
-## Unsere Standards
+## Our Standards
 
-Beispiele für Verhalten, das zu einem positiven Umfeld beiträgt:
+Examples of behavior that contributes to a positive environment for our
+community include:
 
-* Einfühlsam und freundlich gegenüber anderen Menschen sein
-* Unterschiedliche Meinungen, Standpunkte und Erfahrungen respektieren
-* Konstruktives Feedback geben und würdevoll annehmen
-* Verantwortung übernehmen, sich bei Betroffenen entschuldigen und aus der
-  Erfahrung lernen
-* Auf das achten, was nicht nur für uns als Einzelne, sondern für die gesamte
-  Gemeinschaft das Beste ist
+* Demonstrating empathy and kindness toward other people
+* Being respectful of differing opinions, viewpoints, and experiences
+* Giving and gracefully accepting constructive feedback
+* Accepting responsibility and apologizing to those affected by our mistakes,
+  and learning from the experience
+* Focusing on what is best not just for us as individuals, but for the overall
+  community
 
-Beispiele für inakzeptables Verhalten:
+Examples of unacceptable behavior include:
 
-* Sexualisierte Sprache oder Bildsprache sowie sexuelle Aufmerksamkeit jeder Art
-* Beleidigende oder herabsetzende Kommentare, persönliche oder politische
-  Angriffe, Trollen
-* Öffentliche oder private Belästigung
-* Das Veröffentlichen privater Informationen anderer – etwa physischer oder
-  E-Mail-Adressen – ohne deren ausdrückliche Erlaubnis
-* Anderes Verhalten, das in einem beruflichen Umfeld begründet als unangemessen
-  gelten würde
+* The use of sexualized language or imagery, and sexual attention or advances of
+  any kind
+* Trolling, insulting or derogatory comments, and personal or political attacks
+* Public or private harassment
+* Publishing others' private information, such as a physical or email address,
+  without their explicit permission
+* Other conduct which could reasonably be considered inappropriate in a
+  professional setting
 
-## Durchsetzungsverantwortung
+## Enforcement Responsibilities
 
-Die Projektverantwortlichen klären die Standards für akzeptables Verhalten und
-ergreifen angemessene und faire Korrekturmaßnahmen als Reaktion auf jedes
-Verhalten, das sie als unangemessen, bedrohlich, beleidigend oder schädlich
-erachten.
+Community leaders are responsible for clarifying and enforcing our standards of
+acceptable behavior and will take appropriate and fair corrective action in
+response to any behavior that they deem inappropriate, threatening, offensive,
+or harmful.
 
-Sie haben das Recht und die Verantwortung, Kommentare, Commits, Code,
-Wiki-Bearbeitungen, Issues und andere Beiträge zu entfernen, zu bearbeiten oder
-abzulehnen, die nicht mit diesem Verhaltenskodex vereinbar sind, und werden die
-Gründe für Moderationsentscheidungen mitteilen, wo es angemessen ist.
+Community leaders have the right and responsibility to remove, edit, or reject
+comments, commits, code, wiki edits, issues, and other contributions that are
+not aligned to this Code of Conduct, and will communicate reasons for moderation
+decisions when appropriate.
 
-## Geltungsbereich
+## Scope
 
-Dieser Verhaltenskodex gilt in allen Projektbereichen und auch dann, wenn eine
-Person das Projekt oder die Gemeinschaft in öffentlichen Räumen offiziell
-vertritt.
+This Code of Conduct applies within all community spaces, and also applies when
+an individual is officially representing the community in public spaces.
 
-## Durchsetzung
+## Enforcement
 
-Fälle von missbräuchlichem, belästigendem oder anderweitig inakzeptablem
-Verhalten können den Projektverantwortlichen gemeldet werden unter:
+Instances of abusive, harassing, or otherwise unacceptable behavior may be
+reported to the community leaders responsible for enforcement:
 
-Vertraulich über
+Confidentially via
 <https://github.com/Fvulcan/AlfredHelp/security/advisories/new>
 
-Alle Beschwerden werden zeitnah und fair geprüft. Die Privatsphäre und
-Sicherheit der meldenden Person wird gewahrt.
+All complaints will be reviewed and investigated promptly and fairly. All
+community leaders are obligated to respect the privacy and security of the
+reporter of any incident.
 
-## Grundlage
+## Attribution
 
-Dieser Verhaltenskodex basiert auf dem
-[Contributor Covenant](https://www.contributor-covenant.org), Version 2.1,
-einsehbar unter
+This Code of Conduct is adapted from the
+[Contributor Covenant](https://www.contributor-covenant.org), version 2.1,
+available at
 <https://www.contributor-covenant.org/version/2/1/code_of_conduct.html>.

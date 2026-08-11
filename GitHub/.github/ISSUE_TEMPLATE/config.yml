@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Sicherheitslücke melden
+  - name: Report a security vulnerability
     url: https://github.com/Fvulcan/AlfredHelp/security/advisories/new
-    about: Bitte nicht öffentlich als Issue – dieser Weg ist vertraulich.
-  - name: Frage oder Erfahrungsaustausch
+    about: Please not as a public issue — this route is confidential.
+  - name: Question or general discussion
     url: https://github.com/Fvulcan/AlfredHelp/discussions
-    about: Für alles, was kein Fehler und kein konkreter Wunsch ist.
-  - name: Erst hier nachsehen
+    about: For anything that is neither a bug nor a concrete request.
+  - name: Check here first
     url: https://github.com/Fvulcan/AlfredHelp/blob/main/docs/Technische-Dokumentation.md
-    about: Warum die App etwas so tut, wie sie es tut – inklusive aller Messwerte.
+    about: Why the app behaves the way it does, with all measurements (in German).

@@ -1,0 +1,82 @@
+name: Report a bug
+description: Something does not work the way it is described.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Please do not paste transcripts or conversation
+        content** — a re-created example sentence is always enough.
+
+        English or German are both fine.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What does the app do, and what did you expect instead?
+      placeholder: |
+        Nothing gets transcribed even though someone is talking in Teams.
+        Expected: the lines appear on the left of the window.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to get there
+      description: What reproduces it?
+      placeholder: |
+        1. Launch AlfredHelp
+        2. Join a meeting in Teams
+        3. The other side talks — nothing appears
+    validations:
+      required: true
+
+  - type: textarea
+    id: selftest
+    attributes:
+      label: Self-test output
+      description: |
+        This answers most follow-up questions before they get asked — whether
+        Ollama is running, whether a model is present, whether the audio
+        permission actually works.
+      render: shell
+      placeholder: |
+        "/Applications/AlfredHelp.app/Contents/MacOS/AlfredHelp" --selftest
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: AlfredHelp version
+      placeholder: "1.0.0 — shown at the bottom of the menu bar menu"
+    validations:
+      required: true
+
+  - type: input
+    id: macos
+    attributes:
+      label: macOS and Mac
+      placeholder: "macOS 26.1, MacBook Pro M3, 18 GB"
+    validations:
+      required: true
+
+  - type: input
+    id: model
+    attributes:
+      label: Selected language model
+      placeholder: "gemma3:12b"
+
+  - type: checkboxes
+    id: signature
+    attributes:
+      label: Self-built?
+      description: |
+        Important for audio problems: without a developer certificate the build
+        is ad-hoc signed, and macOS discards the audio permission after **every**
+        rebuild — without reporting an error, it simply delivers silent buffers.
+      options:
+        - label: I built the app myself with `./build.sh`
+        - label: I am using a downloaded build

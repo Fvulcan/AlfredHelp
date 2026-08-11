@@ -72,7 +72,7 @@ Danach durchsehen und die Platzhalter ersetzen:
 ## 2. Fassung festlegen
 
 - [ ] `Resources/Info.plist`: `CFBundleShortVersionString` und `CFBundleVersion`
-- [ ] `CHANGELOG.md`: Abschnitt *Unveröffentlicht* in die neue Nummer umbenennen,
+- [ ] `CHANGELOG.md`: Abschnitt *Unreleased* in die neue Nummer umbenennen,
       Datum eintragen, Vergleichslinks unten anpassen
 - [ ] `GitHub/Release/Release-Notes-v<nummer>.md` anlegen – der Ablauf sucht
       genau diesen Dateinamen und erzeugt sonst automatische Notizen
@@ -139,7 +139,7 @@ Veröffentlichung – Absicht, damit dazwischen noch jemand hinsieht.
 
 ## 5. Danach
 
-- [ ] `CHANGELOG.md` bekommt wieder einen leeren Abschnitt *Unveröffentlicht*
+- [ ] `CHANGELOG.md` bekommt wieder einen leeren Abschnitt *Unreleased*
 - [ ] In den Repo-Einstellungen die Veröffentlichung rechts anheften
 - [ ] Ein Issue mit dem Titel „Rückmeldungen zu 1.0.0" aufmachen und anheften
 

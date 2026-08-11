@@ -1,37 +1,36 @@
-## Was sich ändert
+## What changes
 
-<!-- Ein bis drei Sätze. Was tut die App nachher anders? -->
+<!-- One to three sentences. What does the app do differently afterwards? -->
 
-## Warum
+## Why
 
-<!-- Welches Problem löst es? Bei einem Fehler: Fixes #123 -->
+<!-- Which problem does it solve? For a bug: Fixes #123 -->
 
-## Nachgeprüft
+## Verified
 
-- [ ] `swift test` läuft durch
-- [ ] `./build.sh` baut ein startfähiges Bündel
-- [ ] Bei sichtbaren Änderungen: in der laufenden App angesehen
+- [ ] `swift test` passes
+- [ ] `./build.sh` produces a launchable bundle
+- [ ] For visible changes: looked at it in the running app
 
-## Die vier Hausregeln
+## The four house rules
 
-- [ ] **Deutsche Oberfläche** – jeder neue Text, den ein Nutzer sieht, ist deutsch
-- [ ] **Zahlen sind gemessen** – neue oder geänderte Schwellen, Ranglisten und
-      Latenzangaben stammen aus `Benchmarks/`, nicht aus dem Bauch. Womit
-      gemessen wurde, steht unten.
-- [ ] **Kein dritter Netzwerkpfad** – es bleibt bei Loopback zu Ollama und dem
-      einmaligen Ollama-Download
-- [ ] **Keine neue Abhängigkeit** – oder es gibt ein Issue, in dem das
-      besprochen wurde
+- [ ] **German interface** — every new text a user sees is German
+- [ ] **Numbers are measured** — new or changed thresholds, rankings and latency
+      figures come from `Benchmarks/`, not from a gut feeling. What was measured
+      with is noted below.
+- [ ] **No third network path** — it stays loopback to Ollama plus the one-time
+      Ollama download
+- [ ] **No new dependency** — or there is an issue where this was discussed
 
-## Messung
+## Measurement
 
 <!--
-Nur wenn Zahlen betroffen sind. Womit, und was kam heraus?
-Beispiel:
-  Benchmarks/frage_benchmark.sh, 162 Beispiele, freie GPU
-  Recall 1,000 → 1,000, Precision 1,000 → 1,000, p90 492 → 447 ms
+Only if numbers are affected. Measured with what, and what came out?
+Example:
+  Benchmarks/frage_benchmark.sh, 162 examples, free GPU
+  Recall 1.000 → 1.000, precision 1.000 → 1.000, p90 492 → 447 ms
 -->
 
 ## Changelog
 
-<!-- Die Zeile, die unter „Unveröffentlicht" in CHANGELOG.md gehört. -->
+<!-- The line that belongs under "Unreleased" in CHANGELOG.md. -->

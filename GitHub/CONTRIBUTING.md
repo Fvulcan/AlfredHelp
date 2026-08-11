@@ -80,7 +80,7 @@ every rebuild.
 1. Branch off `main`.
 2. `swift test` must be green.
 3. Anything visible in behaviour belongs in `CHANGELOG.md` under
-   *Unveröffentlicht*.
+   *Unreleased*.
 4. Open a pull request and fill in the template.
 
 Commit subjects in the imperative and to the point: *Tie recognition latency to

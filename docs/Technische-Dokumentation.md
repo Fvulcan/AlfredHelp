@@ -329,14 +329,27 @@ den Programme-Ordner legt. Eine bloß *heile* Signatur genügt dafür nicht – 
 hat jedes signierte Programm. Geprüft wird deshalb die **Herkunft**:
 
 ```
-codesign --verify --deep --strict     → Bündel unversehrt
-TeamIdentifier=3MU9H2V9Y9             → Team-Kennung des Herstellers
-Authority=Developer ID Application    → keine Ad-hoc-, keine Selbstsignatur
+codesign --verify --deep --strict -R '=anchor apple generic
+    and certificate leaf[field.1.2.840.113635.100.6.1.13] exists
+    and certificate leaf[subject.OU] = "3MU9H2V9Y9"'
 ```
 
-Erst wenn alle drei zutreffen, wird verschoben und der Quarantäne-Merker
+Drei Aussagen in **einem** Aufruf: die Kette hängt an Apples Wurzel, das
+Blattzertifikat trägt die Erweiterung, die es nur auf Entwickler-ID-Programm-
+zertifikaten gibt, und die Organisationseinheit ist die Team-Kennung des
+Herstellers. Der Rückgabestatus ist damit die vollständige Aussage.
+
+Dass hier ein Anforderungsausdruck steht und nicht ein Textvergleich auf die
+Ausgabe von `codesign -dv`, ist Absicht: Das ist ein Diagnoseformat ohne Zusage
+über seinen Aufbau, und ein Aufruf, der gar nicht erst zustande kommt, liefert
+leeren Text – bei einer Prüfung per `contains` fiele das nur dadurch auf, dass
+zufällig nichts passt.
+
+Erst wenn die Prüfung durchläuft, wird verschoben und der Quarantäne-Merker
 entfernt – was Gatekeeper prüfen würde, ist zu dem Zeitpunkt bereits geprüft.
-Fällt eines durch, wird verworfen statt installiert.
+Fällt sie durch, wird verworfen statt installiert. Verschoben wird dabei nie
+über eine vorhandene Installation hinweg: Die wird beiseitegelegt und erst
+weggeworfen, wenn das Verschieben geklappt hat, sonst kommt sie zurück.
 
 Festgehalten ist das in `Tests/AlfredHelpCoreTests/SetupTests.swift`, und zwar
 in beide Richtungen: Das echte Ollama **muss** durchkommen, `Calculator.app` –
@@ -490,7 +503,8 @@ Sources/AlfredHelpCore/     Audio, Erkennung, Ollama, Pipeline (Swift 6, ohne UI
   Intelligence/           Prompts, Textwerkzeuge, Gesprächsgedächtnis
   Pipeline/               Orchestrierung, Sitzungssteuerung
 Sources/AlfredHelpApp/      SwiftUI-Oberfläche, Overlay-Panel, Hotkeys
-Tests/                    28 Tests für Segmentierung, Heuristik, JSON, Auswahl
+Tests/                    127 Tests: Segmentierung, Heuristik, JSON, Auswahl,
+                          Antwortstrom, Stille-Gate, Ollama-Protokoll
 Benchmarks/               Reproduzierbarer Modellvergleich
 ```
 

@@ -97,6 +97,11 @@ Ganz oben steht der Satz, den du **wortwörtlich vorlesen** kannst. Darunter
 klappt *Ausführlich* den Hintergrund auf: Begründung, Zahlen, Randfälle,
 mögliche Rückfragen. Der Kopieren-Knopf nimmt nur den Vorlese-Teil.
 
+Eine neue Karte schiebt sich oben herein und trägt zwei Sekunden lang einen
+farbigen Rahmen. Kein Ton, kein Blinken — du sitzt in einer Besprechung. Es
+genügt, dass du die Bewegung aus dem Augenwinkel mitbekommst, während du
+zuhörst.
+
 **Wurde eine Frage nicht erkannt?** Jede Zeile der Gegenseite trägt rechts eine
 kleine Sprechblase (？). Ein Klick darauf behandelt genau diese Äußerung als
 Frage und erzeugt sofort eine Antwort — ohne dass die automatische Erkennung
@@ -119,6 +124,13 @@ damit er nicht bloß immer „bestanden“ sagt.
 
 Nach der Freigabe wird **nicht bei jedem Start erneut gefragt**. AlfredHelp
 prüft still, ob die Aufnahme läuft, und meldet sich nur, wenn sie es nicht tut.
+Geprüft wird dabei genau das Verfahren, das auch im Betrieb benutzt wird — der
+Core-Audio-Tap hängt an einer anderen Freigabe als ScreenCaptureKit, und die
+Prüfung folgt deiner Einstellung.
+
+Steht ein Problem an — fehlende Freigabe, Ollama antwortet nicht —, **bleibt es
+im Hinweisstreifen stehen**, bis es sich erledigt hat. Eine belanglose Meldung
+schiebt es nicht mehr weg.
 
 ### Tastenkürzel
 
@@ -127,6 +139,9 @@ prüft still, ob die Aufnahme läuft, und meldet sich nur, wenn sie es nicht tut
 | `⌥⌘L` | Mithören starten / stoppen |
 | `⌥⌘O` | Fenster ein- / ausblenden |
 | `⌥⌘A` | Antwort zur letzten Äußerung erzwingen |
+
+Geht `⌥⌘A` gerade nicht — weil nicht zugehört wird oder Ollama nicht antwortet
+—, sagt AlfredHelp das im Hinweisstreifen, statt einfach nichts zu tun.
 
 ### Sprache umstellen
 
@@ -145,7 +160,8 @@ Menüleistensymbol → *Sprache der Gegenseite*. Bei Deutsch entfällt die
 - Sobald die Modelle einmal geladen sind, funktioniert alles **ohne Internet**.
 - Gesprächsprotokolle landen nur lokal unter
   `~/Library/Application Support/AlfredHelp/Protokolle` — abschaltbar in den
-  Einstellungen.
+  Einstellungen. Sie werden auch dann geschrieben, wenn du AlfredHelp direkt
+  beendest, ohne vorher zu stoppen.
 
 ---
 

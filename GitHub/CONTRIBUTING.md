@@ -10,7 +10,7 @@ knowing them up front saves you a round trip.
 ```bash
 git clone https://github.com/Fvulcan/AlfredHelp.git
 cd AlfredHelp
-swift test        # 97 tests, runs without Ollama and without a GPU
+swift test        # 127 tests, runs without Ollama and without a GPU
 ./build.sh        # builds dist/AlfredHelp.app
 ```
 

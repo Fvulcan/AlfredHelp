@@ -168,7 +168,7 @@ swift test
 ```
 Sources/AlfredHelpCore/    Audio, recognition, pipeline, Ollama, first-run setup
 Sources/AlfredHelpApp/     Menu bar, overlay, settings
-Tests/                     97 tests, including the question-detection benchmark
+Tests/                     127 tests, including the question-detection benchmark
 Benchmarks/                Measurement scripts and datasets
 Windows-Portierung/        Full specification for a Windows port (in German)
 ```

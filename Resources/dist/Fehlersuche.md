@@ -162,14 +162,21 @@ Signing`, Typ *Selbstsigniertes Stammzertifikat*, Zertifikatstyp *Codesignatur*.
 
 ## „Ollama startet nicht“
 
-AlfredHelp öffnet Ollama beim Programmstart selbst. Klappt das nicht:
+AlfredHelp öffnet Ollama beim Programmstart selbst — und **auch später noch**:
+Antwortet der Dienst beim Zuhören-Start nicht mehr, versucht die App ihn erneut
+zu starten, statt dich dazu aufzufordern. Du siehst dann kurz „Ollama antwortet
+nicht – wird gestartet …“, und danach entweder „Ollama läuft wieder.“ oder eine
+Meldung mit dem nächsten Schritt.
+
+Klappt das nicht:
 
 ```
 curl -s http://127.0.0.1:11434/api/version
 ```
 
-Kommt keine Antwort, Ollama einmal von Hand starten und prüfen, ob es
-grundsätzlich läuft. Danach genügt wieder der Start von AlfredHelp.
+Kommt keine Antwort, Ollama einmal von Hand beenden und neu öffnen. Danach in
+AlfredHelp unter *Einstellungen › Modelle* auf *Erneut prüfen* klicken — ein
+Neustart der App ist dafür nicht nötig.
 
 ---
 

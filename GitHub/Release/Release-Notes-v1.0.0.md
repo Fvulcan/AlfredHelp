@@ -1,83 +1,84 @@
-**Dein Mac hört mit, übersetzt live ins Deutsche und beantwortet Fragen der
-Gegenseite – vollständig lokal, ohne Konto, ohne Cloud, ohne Internetverbindung
-im Betrieb.**
+**Your Mac listens in, translates live into German, and answers the other
+side's questions — entirely locally, with no account, no cloud, and no internet
+connection while running.**
 
-Erste Veröffentlichung.
+First release.
 
-## Zuerst: diese Fassung ist nicht notarisiert
+## First things first: this build is not notarised
 
-Sie ist signiert, aber nicht bei Apple notarisiert – dafür braucht es eine
-kostenpflichtige Entwickler-ID. Beim ersten Öffnen sagt macOS deshalb, die App
-stamme von einem *nicht verifizierten Entwickler*.
+It is signed, but not notarised with Apple — that requires a paid Developer ID.
+On first launch macOS will therefore say the app comes from an *unverified
+developer*.
 
-**So öffnest du sie trotzdem:** Rechtsklick auf `AlfredHelp.app` → *Öffnen* →
-im Dialog nochmals *Öffnen*. Das ist einmalig nötig; danach startet sie normal.
+**How to open it anyway:** right-click `AlfredHelp.app` → *Open* → *Open* again
+in the dialog. That is needed once; afterwards it starts normally.
 
-Wem das zu weit geht: `./build.sh` baut dieselbe App aus dem Quelltext, den du
-hier vollständig einsehen kannst.
+If that is a step too far: `./build.sh` builds the same app from the source you
+can read here in full.
 
-Und ein zweiter Punkt, der später Zeit spart: Weil die Signatur nicht von einer
-Entwickler-ID stammt, bindet macOS die Freigabe für die Systemtonaufnahme an die
-Prüfsumme des Programms. Nach einem Update muss sie deshalb **erneut erteilt**
-werden – die App meldet sich in dem Fall von selbst.
+And a second point that saves time later: because the signature does not come
+from a Developer ID, macOS ties the system-audio recording permission to the
+program's checksum. After an update it therefore has to be **granted again** —
+the app says so itself when that happens.
 
-## Installieren
+## Installing
 
-`AlfredHelp.zip` laden, entpacken, `AlfredHelp.app` in den Programme-Ordner
-ziehen, öffnen (beim ersten Mal per Rechtsklick, siehe oben). **Mehr nicht.**
+Download `AlfredHelp.zip`, unpack it, drag `AlfredHelp.app` into your
+Applications folder, open it (the first time via right-click, see above).
+**That is all.**
 
-Was auf deinem Mac fehlt, holt sich die App beim ersten Start selbst: Ollama
-(~180 MB, geprüft gegen die Signatur des Herstellers), das Sprachmodell
-`gemma3:4b` (3,3 GB) und die Erkennungsdaten deiner Sprache. Der Fortschritt
-steht im Einrichtungsfenster. Wer Ollama oder eigene Modelle schon hat, bekommt
-keinen einzigen Download.
+Whatever is missing on your Mac, the app fetches on first launch: Ollama
+(~180 MB, verified against the vendor's signature), the language model
+`gemma3:4b` (3.3 GB) and the recognition assets for your language. Progress is
+shown in the setup window. If you already have Ollama or your own models, you
+get no download at all.
 
-Das einzige, was die App nicht selbst erledigen kann, ist die Freigabe für die
-Systemtonaufnahme – die erteilt nur macOS auf deinen Klick hin. Das
-Einrichtungsfenster führt dich hindurch und prüft danach mit echten Tonproben
-nach, ob sie wirklich greift.
+The one thing the app cannot do for you is grant the system-audio recording
+permission — only macOS can, and only on your click. The setup window walks you
+through it and afterwards verifies with real audio samples that it actually took
+effect.
 
-**Voraussetzungen:** macOS 26 oder neuer, Apple Silicon, 16 GB Arbeitsspeicher.
+**Requirements:** macOS 26 or newer, Apple silicon, 16 GB RAM.
 
-## Was drin ist
+## What is in it
 
-- Systemton mitschneiden – egal aus welcher App er kommt
-- Live-Übersetzung ins Deutsche, satzweise
-- Frageerkennung in zwei Stufen: **Precision und Recall je 1,000** auf 162
-  gelabelten DE/EN-Beispielen, Median **0 ms** nach Satzende
-- Antwortkarten mit vorlesbarem Satz oben und aufklappbarem Hintergrund
-- Jede Zeile der Gegenseite per Klick beantwortbar, falls die Erkennung eine
-  Frage übersieht
-- Vor Bildschirmfreigaben verborgen – nachprüfbar mit `--privacy-check`
-- Modellauswahl mit gemessenen Werten statt Adjektiven
+- Capture system audio — no matter which app it comes from
+- Live translation into German, sentence by sentence
+- Two-stage question detection: **precision and recall of 1.000 each** on 162
+  labelled German/English examples, median **0 ms** after end of sentence
+- Answer cards with the sentence to read out on top and the reasoning
+  collapsible underneath
+- Every line from the other side answerable with a click, in case the detection
+  misses a question
+- Hidden from screen sharing — verifiable with `--privacy-check`
+- Model picker with measured figures instead of adjectives
 
-## Datenschutz
+## Privacy
 
-Der Ton wird nie auf die Festplatte geschrieben. Übersetzung, Frageerkennung und
-Antworten laufen über Ollama auf `127.0.0.1`; der HTTP-Client ist auf Loopback
-festgelegt und ohne Proxy konfiguriert. Nach außen geht genau ein einziges Mal
-etwas: der Ollama-Download bei der Ersteinrichtung. Danach nie wieder.
+Audio is never written to disk. Translation, question detection and answers all
+run through Ollama on `127.0.0.1`; the HTTP client is pinned to loopback and
+configured without a proxy. Outbound network access happens in exactly one
+place: downloading Ollama during first-time setup. Never again afterwards.
 
-## Tastenkürzel
+## Shortcuts
 
 | | |
 |---|---|
-| `⌥⌘L` | Mithören starten / stoppen |
-| `⌥⌘O` | Fenster ein- / ausblenden |
-| `⌥⌘A` | Antwort zur letzten Äußerung erzwingen |
+| `⌥⌘L` | Start / stop listening |
+| `⌥⌘O` | Show / hide the window |
+| `⌥⌘A` | Force an answer to the last utterance |
 
-## Wenn etwas klemmt
+## If something is stuck
 
 ```
 "/Applications/AlfredHelp.app/Contents/MacOS/AlfredHelp" --selftest
 ```
 
-Sagt in wenigen Zeilen, woran es liegt. Die Ausgabe gehört in jeden
-Fehlerbericht.
+Says in a few lines what the matter is. That output belongs in every bug report.
 
 ---
 
-Vollständige Liste in [CHANGELOG.md](../CHANGELOG.md) · Hintergrund und alle
-Messwerte in der technischen Dokumentation.
+Full list in [CHANGELOG.md](https://github.com/Fvulcan/AlfredHelp/blob/main/CHANGELOG.md)
+· Background and all measured figures in the technical documentation.
 
 <sub>AlfredHelp · GitHub-FVulcan</sub>

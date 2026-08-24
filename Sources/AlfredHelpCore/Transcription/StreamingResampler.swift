@@ -37,16 +37,10 @@ final class StreamingResampler {
             return nil
         }
 
-        var consumed = false
+        let input = ConverterInput(buffer)
         var error: NSError?
         let status = converter.convert(to: output, error: &error) { _, statusPointer in
-            if consumed {
-                statusPointer.pointee = .noDataNow
-                return nil
-            }
-            consumed = true
-            statusPointer.pointee = .haveData
-            return buffer
+            input.next(statusPointer)
         }
 
         if let error {

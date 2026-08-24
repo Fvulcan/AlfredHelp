@@ -67,6 +67,37 @@ extension AppSettings.SystemAudioBackend {
     }
 }
 
+/// Reicht **einen** Puffer an einen `AVAudioConverter` weiter.
+///
+/// `AVAudioConverterInputBlock` ist als `@Sendable` deklariert, obwohl der
+/// Konverter ihn synchron auf demselben Thread aufruft und `convert` erst
+/// zurückkehrt, wenn er fertig ist. Ein direkt eingefangener Puffer und ein
+/// eingefangenes `var` sind deshalb formal ein Nebenläufigkeitsfehler, ohne
+/// dass hier je zwei Threads im Spiel wären. Statt sich auf eine Warnung zu
+/// verlassen, die je nach Compilerfassung erscheint oder nicht, steht die
+/// Zusicherung hier ausgeschrieben.
+final class ConverterInput: @unchecked Sendable {
+    private let buffer: AVAudioPCMBuffer
+    private var consumed = false
+
+    init(_ buffer: AVAudioPCMBuffer) {
+        self.buffer = buffer
+    }
+
+    /// Beim ersten Aufruf der Puffer, danach `nil` – so weiß der Konverter,
+    /// dass nichts mehr nachkommt.
+    func next(_ statusPointer: UnsafeMutablePointer<AVAudioConverterInputStatus>)
+        -> AVAudioPCMBuffer? {
+        guard !consumed else {
+            statusPointer.pointee = .noDataNow
+            return nil
+        }
+        consumed = true
+        statusPointer.pointee = .haveData
+        return buffer
+    }
+}
+
 /// Common interface for the two capture backends.
 public protocol AudioCapturing: AnyObject, Sendable {
     var source: AudioSourceKind { get }

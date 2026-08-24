@@ -130,16 +130,10 @@ public final class MicrophoneCapture: AudioCapturing, @unchecked Sendable {
         guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: buffer.frameCapacity) else {
             return nil
         }
-        var consumed = false
+        let input = ConverterInput(buffer)
         var conversionError: NSError?
         let status = localConverter.convert(to: output, error: &conversionError) { _, statusPointer in
-            if consumed {
-                statusPointer.pointee = .noDataNow
-                return nil
-            }
-            consumed = true
-            statusPointer.pointee = .haveData
-            return buffer
+            input.next(statusPointer)
         }
         guard status != .error, output.frameLength > 0 else { return nil }
         return output

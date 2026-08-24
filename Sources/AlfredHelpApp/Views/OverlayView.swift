@@ -101,7 +101,14 @@ private struct OverlayHeader: View {
                 Image(systemName: "sparkles")
             }
             .buttonStyle(.borderless)
-            .help("Antwort zur letzten Äußerung erzeugen (⌥⌘A)")
+            // Derselbe Zustand wie der gleichnamige Menüpunkt. Dass beide
+            // dasselbe auslösen, aber unterschiedlich aussahen, war für den
+            // Nutzer nicht zu erklären.
+            .disabled(!model.canAnswerNow)
+            .help(model.canAnswerNow
+                  ? "Antwort zur letzten Äußerung erzeugen (⌥⌘A)"
+                  : "Erst zuhören lassen (⌥⌘L) – dann lässt sich eine Antwort erzwingen")
+            .accessibilityLabel("Antwort zur letzten Äußerung erzeugen")
 
             Menu {
                 Button("Gespräch zurücksetzen", action: model.clearConversation)
@@ -160,8 +167,19 @@ private struct PermissionBanner: View {
 private struct NoticeBar: View {
     let notices: [Notice]
 
+    /// Was angezeigt wird, wenn mehreres ansteht.
+    ///
+    /// Nicht einfach das Jüngste: ein ungelöstes Problem – „Kein Systemton,
+    /// Freigabe prüfen" – verschwand sonst, sobald irgendeine belanglose
+    /// Meldung nachrückte. Der Nutzer saß dann im Gespräch vor einer stummen
+    /// App ohne jeden Hinweis. Probleme haben deshalb Vorrang, solange sie
+    /// stehen; unter gleichrangigen gewinnt weiterhin das Jüngste.
+    private var current: Notice? {
+        notices.last { $0.kind == .problem } ?? notices.last
+    }
+
     var body: some View {
-        if let notice = notices.last {
+        if let notice = current {
             HStack(spacing: 6) {
                 Image(systemName: notice.kind == .problem
                       ? "exclamationmark.triangle.fill" : "info.circle")

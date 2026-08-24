@@ -2,6 +2,7 @@ import Foundation
 import AVFoundation
 import ScreenCaptureKit
 import CoreMedia
+import Accelerate
 
 /// Captures everything the Mac plays back through ScreenCaptureKit.
 ///
@@ -18,7 +19,7 @@ import CoreMedia
 ///
 /// The video side is reduced to the bare minimum the API allows (2×2 pixels at
 /// one frame every two seconds) and those frames are never read.
-public final class ScreenCaptureAudio: NSObject, AudioCapturing, @unchecked Sendable {
+public final class ScreenCaptureAudio: NSObject, SystemAudioCapturing, @unchecked Sendable {
 
     public let source: AudioSourceKind = .system
 
@@ -31,8 +32,12 @@ public final class ScreenCaptureAudio: NSObject, AudioCapturing, @unchecked Send
     private var callbackCount = 0
     private var lastFrameAt: Double = 0
     private var bufferReports: [String] = []
-    /// Ungesperrter Schnellpfad: nach den ersten drei Berichten nie wieder true.
+    /// Nach den ersten drei Berichten nie wieder true.
     private var reportsRemaining = true
+    /// Zählt jeden Start hoch. Ein Stream, dessen Generation nicht mehr die
+    /// aktuelle ist, gehört zu einem `start()`, das inzwischen überholt wurde.
+    private var generation = 0
+    private var startTask: Task<Void, Never>?
 
     /// The rate we ask ScreenCaptureKit for. It honours 48 kHz on every Mac.
     private let sampleRate = 48_000
@@ -55,6 +60,10 @@ public final class ScreenCaptureAudio: NSObject, AudioCapturing, @unchecked Send
         /// Rohbeschreibung der ersten Pufferlisten – zeigt, ob die Daten
         /// tatsächlich Nullen sind oder nur falsch gelesen werden.
         public var bufferReports: [String]
+    }
+
+    public var deliveredFrameCount: Int {
+        lock.withLock { deliveredFrames }
     }
 
     public var diagnostics: Diagnostics {
@@ -96,24 +105,29 @@ public final class ScreenCaptureAudio: NSObject, AudioCapturing, @unchecked Send
     // MARK: - AudioCapturing
 
     public func start(onChunk: @escaping @Sendable (AudioChunk) -> Void) throws {
-        lock.withLock {
+        let mine = lock.withLock { () -> Int in
             handler = onChunk
             deliveredFrames = 0
             callbackCount = 0
+            generation += 1
+            return generation
         }
         // SCStream setup is async; the protocol is not. Kick it off and report
         // problems through `onStatusChange`.
-        Task { [weak self] in
+        let task = Task { [weak self] in
             do {
-                try await self?.startStream()
+                try await self?.startStream(generation: mine)
+            } catch is CancellationError {
+                return
             } catch {
                 self?.onStatusChange?(Self.describe(error))
                 Log.audio.error("SCStream start failed: \(String(describing: error), privacy: .public)")
             }
         }
+        lock.withLock { startTask = task }
     }
 
-    private func startStream() async throws {
+    private func startStream(generation mine: Int) async throws {
         let content = try await SCShareableContent.excludingDesktopWindows(
             false, onScreenWindowsOnly: false
         )
@@ -152,22 +166,39 @@ public final class ScreenCaptureAudio: NSObject, AudioCapturing, @unchecked Send
             channels: 1,
             interleaved: false
         )
-        lock.withLock {
+        // Der Aufbau oben dauert – Freigabeprüfung, Bildschirmabfrage,
+        // `startCapture`. In dieser Zeit kann längst `stop()` gelaufen sein.
+        // Ohne diese Prüfung würde der Stream anschließend ins Feld geschrieben
+        // und liefe für immer weiter: die Aufnahmeanzeige der Menüleiste bliebe
+        // stehen, obwohl die App nicht mehr zuhört.
+        let stillWanted = lock.withLock { () -> Bool in
+            guard generation == mine else { return false }
             stream = newStream
             monoFormat = mono
             lastFrameAt = Clock.now()
+            return true
+        }
+        guard stillWanted else {
+            try? await newStream.stopCapture()
+            Log.audio.info("SCStream während des Aufbaus überholt – sofort wieder gestoppt")
+            return
         }
         Log.audio.info("SCStream capturing system audio at \(self.sampleRate, privacy: .public) Hz")
     }
 
     public func stop() {
-        let current = lock.withLock { () -> SCStream? in
+        let (current, pending) = lock.withLock { () -> (SCStream?, Task<Void, Never>?) in
             let value = stream
+            let task = startTask
             stream = nil
             handler = nil
             monoFormat = nil
-            return value
+            startTask = nil
+            // Hochzählen entwertet jeden noch laufenden Aufbau.
+            generation += 1
+            return (value, task)
         }
+        pending?.cancel()
         guard let current else { return }
         Task {
             try? await current.stopCapture()
@@ -201,9 +232,10 @@ extension ScreenCaptureAudio: SCStreamOutput {
     ) {
         guard type == .audio, CMSampleBufferDataIsReady(sampleBuffer) else { return }
 
-        let (format, callback) = lock.withLock { () -> (AVAudioFormat?, (@Sendable (AudioChunk) -> Void)?) in
+        let (format, callback, wantsReport) = lock.withLock {
+            () -> (AVAudioFormat?, (@Sendable (AudioChunk) -> Void)?, Bool) in
             callbackCount += 1
-            return (monoFormat, handler)
+            return (monoFormat, handler, reportsRemaining)
         }
         guard let format, let callback else { return }
 
@@ -211,7 +243,7 @@ extension ScreenCaptureAudio: SCStreamOutput {
         let mixed: AVAudioPCMBuffer?? = try? sampleBuffer.withAudioBufferList(
             blockBufferMemoryAllocator: kCFAllocatorDefault,
             body: { list, _ -> AVAudioPCMBuffer? in
-                mixdown(list, into: format)
+                mixdown(list, into: format, report: wantsReport)
             }
         )
         guard let output = mixed ?? nil else { return }
@@ -232,12 +264,14 @@ extension ScreenCaptureAudio: SCStreamOutput {
 
     private func mixdown(
         _ list: UnsafeMutableAudioBufferListPointer,
-        into format: AVAudioFormat
+        into format: AVAudioFormat,
+        report: Bool
     ) -> AVAudioPCMBuffer? {
-        // Die ersten Pufferlisten roh protokollieren. Der Zustand kommt aus
-        // demselben Lock-Zugriff wie die Zähler – bei 50 Callbacks pro Sekunde
-        // lohnt es nicht, zweimal zu sperren.
-        if reportsRemaining {
+        // Die ersten Pufferlisten roh protokollieren. Ob noch einer aussteht,
+        // kommt aus demselben Lock-Zugriff wie die Zähler – bei 50 Callbacks
+        // pro Sekunde lohnt es nicht, zweimal zu sperren, und ein ungesperrtes
+        // Lesen wäre auch bei einem `Bool` ein Datenrennen.
+        if report {
             var description = "Puffer: \(list.count)"
             var rawPeak: Float = 0
             for (index, buffer) in list.enumerated() {
@@ -245,7 +279,9 @@ extension ScreenCaptureAudio: SCStreamOutput {
                 if let raw = buffer.mData {
                     let count = Int(buffer.mDataByteSize) / MemoryLayout<Float>.size
                     let samples = raw.assumingMemoryBound(to: Float.self)
-                    for i in 0..<count { rawPeak = max(rawPeak, abs(samples[i])) }
+                    var bufferPeak: Float = 0
+                    vDSP_maxmgv(samples, 1, &bufferPeak, vDSP_Length(count))
+                    rawPeak = max(rawPeak, bufferPeak)
                 } else {
                     description += " (mData=nil)"
                 }
@@ -264,19 +300,19 @@ extension ScreenCaptureAudio: SCStreamOutput {
               let destination = output.floatChannelData?[0] else { return nil }
         output.frameLength = frameCount
 
-        for index in 0..<Int(frameCount) { destination[index] = 0 }
+        vDSP_vclr(destination, 1, vDSP_Length(frameCount))
         var channels = 0
         for buffer in list {
             guard let raw = buffer.mData else { continue }
             let samples = raw.assumingMemoryBound(to: Float.self)
             let available = Int(buffer.mDataByteSize) / MemoryLayout<Float>.size
             let usable = min(available, Int(frameCount))
-            for index in 0..<usable { destination[index] += samples[index] }
+            vDSP_vadd(destination, 1, samples, 1, destination, 1, vDSP_Length(usable))
             channels += 1
         }
         if channels > 1 {
-            let scale = 1 / Float(channels)
-            for index in 0..<Int(frameCount) { destination[index] *= scale }
+            var scale = 1 / Float(channels)
+            vDSP_vsmul(destination, 1, &scale, destination, 1, vDSP_Length(frameCount))
         }
         return output
     }

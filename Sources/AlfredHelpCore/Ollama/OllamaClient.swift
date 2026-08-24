@@ -9,9 +9,19 @@ public final class OllamaClient: Sendable {
     public let baseURL: URL
     private let session: URLSession
 
-    public init(baseURL: URL = URL(string: "http://127.0.0.1:11434")!) {
+    public convenience init(baseURL: URL = URL(string: "http://127.0.0.1:11434")!) {
+        self.init(baseURL: baseURL, transport: [])
+    }
+
+    /// `transport` schiebt einen eigenen `URLProtocol` unter. Ausschließlich für
+    /// Tests gedacht: das NDJSON-Parsen, die Fehlerabbildung und die
+    /// Metrikauswertung sind die einzige Stelle, an der die App fremde Daten
+    /// auslegt – und ohne diesen Haken ließe sich das nur mit einem laufenden
+    /// Ollama prüfen, also gar nicht in der CI.
+    init(baseURL: URL, transport: [AnyClass]) {
         self.baseURL = baseURL
         let configuration = URLSessionConfiguration.ephemeral
+        if !transport.isEmpty { configuration.protocolClasses = transport }
         configuration.timeoutIntervalForRequest = 120
         configuration.timeoutIntervalForResource = 3600
         configuration.waitsForConnectivity = false

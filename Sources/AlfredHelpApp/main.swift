@@ -12,6 +12,11 @@ extension Array {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var model: AppModel?
 
+    /// Läuft der geordnete Abbau schon? Ein zweiter `Beenden`-Befehl darf ihn
+    /// nicht ein zweites Mal anstoßen.
+    private var isTerminating = false
+    private var didReplyToTermination = false
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Menu-bar app: no Dock icon, no window stealing focus from the call.
         NSApp.setActivationPolicy(.accessory)
@@ -25,14 +30,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await model.bootstrap() }
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
-        guard let model else { return }
-        let semaphore = DispatchSemaphore(value: 0)
-        Task {
+    /// Beendet die Sitzung geordnet, **bevor** das Programm verschwindet.
+    ///
+    /// Der naheliegende Weg – in `applicationWillTerminate` einen Task starten
+    /// und auf einer Semaphore warten – kann nicht funktionieren: `AppModel` ist
+    /// `@MainActor`, `applicationWillTerminate` läuft auf dem Main-Thread, und
+    /// das Warten blockiert genau den Actor, auf den der Task springen müsste.
+    /// Das Ergebnis war eine feste Wartezeit ohne jede Wirkung – die Erfassung
+    /// wurde nie abgebaut und das Sitzungsprotokoll nie geschrieben.
+    ///
+    /// `.terminateLater` ist der von AppKit dafür vorgesehene Weg: die
+    /// Ereignisschleife läuft weiter, der Task kommt auf dem MainActor dran,
+    /// und erst `reply(toApplicationShouldTerminate:)` lässt das Programm gehen.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model else { return .terminateNow }
+
+        // Ein zweiter Beenden-Befehl – nochmal ⌘Q, ein `quit` per AppleScript,
+        // eine Systemabmeldung – darf hier **nicht** mit `.terminateNow`
+        // antworten. Das hieße „sofort schließen" und risse genau den Abbau ab,
+        // für den diese Konstruktion überhaupt da ist. Der laufende Abbau samt
+        // seiner Rückfalllage bedient die Anfrage bereits; hier ist nichts zu
+        // tun außer erneut zu warten.
+        guard !isTerminating else { return .terminateLater }
+        isTerminating = true
+
+        Task { @MainActor in
             await model.stop()
-            semaphore.signal()
+            replyToTermination()
         }
-        _ = semaphore.wait(timeout: .now() + 2)
+
+        // Rückfalllage: hängt der Abbau – etwa weil ein Erkenner nicht
+        // zurückkommt –, darf das Programm trotzdem nicht stehen bleiben.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            self?.replyToTermination()
+        }
+        return .terminateLater
+    }
+
+    private func replyToTermination() {
+        guard !didReplyToTermination else { return }
+        didReplyToTermination = true
+        NSApp.reply(toApplicationShouldTerminate: true)
+    }
+
+    /// Letzte Rettung für Wege, die an `applicationShouldTerminate` vorbeigehen
+    /// (`exit()`, erzwungenes Beenden durch das System). Rein synchron – hier
+    /// darf nichts mehr warten. Der Aufruf ist idempotent.
+    func applicationWillTerminate(_ notification: Notification) {
+        model?.coordinator.shutdownAudioNow()
     }
 }
 

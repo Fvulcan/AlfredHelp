@@ -2,6 +2,7 @@ import Foundation
 import CoreAudio
 import AudioToolbox
 import AVFoundation
+import Accelerate
 
 /// Captures **everything the Mac plays back**, regardless of which application
 /// produced it, using a Core Audio process tap.
@@ -29,7 +30,7 @@ import AVFoundation
 /// (re)builds whenever playback is live but capture is not. All of that happens
 /// on a private serial queue — rebuilding aggregate devices from the main thread
 /// deadlocks the HAL.
-public final class SystemAudioTap: AudioCapturing, @unchecked Sendable {
+public final class SystemAudioTap: SystemAudioCapturing, @unchecked Sendable {
 
     public let source: AudioSourceKind = .system
 
@@ -85,6 +86,8 @@ public final class SystemAudioTap: AudioCapturing, @unchecked Sendable {
         /// How often the capture chain had to be built.
         public var buildCount: Int
     }
+
+    public var deliveredFrameCount: Int { diagnostics.deliveredFrames }
 
     public var diagnostics: Diagnostics {
         let (callbacks, frames, rate, aggregate, builds) = lock.withLock {
@@ -413,9 +416,11 @@ public final class SystemAudioTap: AudioCapturing, @unchecked Sendable {
               let destination = output.floatChannelData?[0] else { return }
         output.frameLength = frameCount
 
-        // Mix everything down to one channel.
+        // Mix everything down to one channel. Vektorisiert, weil das hier auf
+        // dem Audio-Thread liegt: `vDSP_vadd` für einkanalige Puffer,
+        // `vDSP_vswsum`-frei über einen Schrittzugriff für verschachtelte.
         var channelsMixed: UInt32 = 0
-        for index in 0..<Int(frameCount) { destination[index] = 0 }
+        vDSP_vclr(destination, 1, vDSP_Length(frameCount))
 
         for buffer in list {
             guard let raw = buffer.mData else { continue }
@@ -423,24 +428,32 @@ public final class SystemAudioTap: AudioCapturing, @unchecked Sendable {
             guard channels > 0 else { continue }
             let samples = raw.assumingMemoryBound(to: Float.self)
             let available = buffer.mDataByteSize / (bytesPerChannelFrame * channels)
-            let usable = Int(min(available, frameCount))
+            let usable = vDSP_Length(min(available, frameCount))
             if channels == 1 {
-                for index in 0..<usable { destination[index] += samples[index] }
+                vDSP_vadd(destination, 1, samples, 1, destination, 1, usable)
             } else {
-                for index in 0..<usable {
-                    var sum: Float = 0
-                    for channel in 0..<Int(channels) {
-                        sum += samples[index * Int(channels) + channel]
-                    }
-                    destination[index] += sum / Float(channels)
+                // Verschachtelt: jede Spur mit ihrem Schritt lesen und bereits
+                // geteilt aufaddieren. `vDSP_vsma` rechnet D = A·b + C, der
+                // Faktor trifft also nur den neuen Beitrag – ein Skalieren des
+                // Ziels am Ende würde auch die Puffer davor mit erwischen.
+                let step = vDSP_Stride(channels)
+                var inverse = 1 / Float(channels)
+                for channel in 0..<Int(channels) {
+                    vDSP_vsma(
+                        samples.advanced(by: channel), step,
+                        &inverse,
+                        destination, 1,
+                        destination, 1,
+                        usable
+                    )
                 }
             }
             channelsMixed += 1
         }
 
         if channelsMixed > 1 {
-            let scale = 1 / Float(channelsMixed)
-            for index in 0..<Int(frameCount) { destination[index] *= scale }
+            var scale = 1 / Float(channelsMixed)
+            vDSP_vsmul(destination, 1, &scale, destination, 1, vDSP_Length(frameCount))
         }
 
         lock.withLock {

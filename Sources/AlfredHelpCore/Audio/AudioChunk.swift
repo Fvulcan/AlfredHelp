@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import Accelerate
 
 /// Where a piece of audio came from. Keeping the two apart is what lets the
 /// assistant answer questions the *other* side asked without reacting to the
@@ -50,6 +51,22 @@ public struct AudioChunk: @unchecked Sendable {
     }
 }
 
+extension AppSettings.SystemAudioBackend {
+    /// Baut die zu dieser Einstellung gehörende Erfassung.
+    ///
+    /// Bewusst an genau einer Stelle: die Sitzung und die Freigabeprüfung
+    /// müssen dasselbe Verfahren benutzen. Solange sie das nicht taten, prüfte
+    /// die Freigabe stets *Bildschirmaufnahme*, während ein auf `processTap`
+    /// gestellter Lauf tatsächlich *Audioaufnahme* braucht – die Prüfung
+    /// meldete dann „Freigabe fehlt" bei erteilter Freigabe, und umgekehrt.
+    public func makeCapture() -> any SystemAudioCapturing {
+        switch self {
+        case .screenCapture: return ScreenCaptureAudio()
+        case .processTap: return SystemAudioTap()
+        }
+    }
+}
+
 /// Common interface for the two capture backends.
 public protocol AudioCapturing: AnyObject, Sendable {
     var source: AudioSourceKind { get }
@@ -57,6 +74,20 @@ public protocol AudioCapturing: AnyObject, Sendable {
     var captureFormat: AVAudioFormat? { get }
     func start(onChunk: @escaping @Sendable (AudioChunk) -> Void) throws
     func stop()
+}
+
+/// Was die beiden Systemton-Verfahren zusätzlich können müssen.
+///
+/// Bewusst getrennt vom allgemeinen `AudioCapturing`: das Mikrofon braucht
+/// weder eine Rahmenzählung für die Freigabeprüfung noch einen Kanal für
+/// Klartext-Hinweise zur Systemton-Berechtigung.
+public protocol SystemAudioCapturing: AudioCapturing {
+    /// Wie viele Rahmen bisher wirklich angekommen sind – die einzige Auskunft,
+    /// die eine erteilte Freigabe von einer fehlenden unterscheidet. macOS
+    /// meldet eine fehlende Freigabe nicht, es liefert Nullen.
+    var deliveredFrameCount: Int { get }
+    /// Meldet Klartext-Probleme des Backends (fehlende Freigabe, Gerätefehler).
+    var onStatusChange: (@Sendable (String) -> Void)? { get set }
 }
 
 enum AudioCaptureError: LocalizedError {
@@ -90,14 +121,14 @@ enum AudioCaptureError: LocalizedError {
 
 extension AVAudioPCMBuffer {
     /// Peak magnitude across the first channel.
+    ///
+    /// `vDSP_maxmgv` statt einer Schleife: das hier läuft auf dem Audio-Thread,
+    /// für jeden Puffer, bei 48 kHz. Das Ergebnis ist dasselbe, die Arbeit
+    /// vektorisiert.
     public var peakAmplitude: Float {
         guard let data = floatChannelData, frameLength > 0 else { return 0 }
         var peak: Float = 0
-        let samples = data[0]
-        for index in 0..<Int(frameLength) {
-            let magnitude = abs(samples[index])
-            if magnitude > peak { peak = magnitude }
-        }
+        vDSP_maxmgv(data[0], 1, &peak, vDSP_Length(frameLength))
         return peak
     }
 }

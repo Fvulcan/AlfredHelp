@@ -76,7 +76,19 @@ public actor AssistantPipeline {
             models.append(candidate)
         }
         for model in models {
-            try? await client.warmUp(model: model, keepAlive: settings.keepAlive)
+            do {
+                try await client.warmUp(model: model, keepAlive: settings.keepAlive)
+            } catch is CancellationError {
+                return
+            } catch {
+                // Nicht verschlucken. Ein Modell, das hier nicht lädt – weil es
+                // nicht da ist oder der Dienst nicht läuft –, fällt sonst erst
+                // bei der ersten echten Frage auf, und zwar mitten im Gespräch.
+                Log.pipeline.error(
+                    "Warm-up für \(model, privacy: .public) fehlgeschlagen: \(String(describing: error), privacy: .public)"
+                )
+                publishFailure("Modell „\(model)“ ist nicht bereit: \(error.localizedDescription)")
+            }
         }
     }
 
@@ -177,6 +189,7 @@ public actor AssistantPipeline {
         ]
         let started = Clock.now()
         var accumulated = ""
+        var lastEmitAt: Double = 0
 
         do {
             for try await chunk in client.chatStream(
@@ -192,7 +205,9 @@ public actor AssistantPipeline {
             ) {
                 if Task.isCancelled { return }
                 accumulated += chunk.text
-                if !chunk.text.isEmpty {
+                let now = Clock.now()
+                if !chunk.text.isEmpty, now - lastEmitAt >= Self.deltaEmitInterval {
+                    lastEmitAt = now
                     emit?(.translation(
                         id: utterance.id,
                         german: TextUtilities.cleanModelText(accumulated),
@@ -409,13 +424,7 @@ public actor AssistantPipeline {
         // Eine verworfene Antwort läuft nie durch `clearAnswer`; ohne diese
         // Zeile bliebe ihre umformulierte Frage bis zum Programmende liegen.
         refinedQuestions.removeValue(forKey: utteranceID)
-        emit?(.answerFinished(AnswerCard(
-            id: utteranceID,
-            question: "",
-            spoken: "",
-            isComplete: true,
-            errorMessage: "verworfen"
-        )))
+        emit?(.answerDiscarded(id: utteranceID))
     }
 
     private func refineQuestionText(for utteranceID: UUID, to question: String) {
@@ -541,9 +550,10 @@ public actor AssistantPipeline {
             ))
         ]
 
-        var accumulated = ""
+        var stream = TextUtilities.AnswerStreamFormatter()
         var firstTokenAt: Double?
         var finalMetrics: GenerationMetrics?
+        var lastEmitAt: Double = 0
 
         do {
             for try await chunk in client.chatStream(
@@ -563,11 +573,16 @@ public actor AssistantPipeline {
                 if firstTokenAt == nil && !chunk.text.isEmpty {
                     firstTokenAt = Clock.now()
                 }
-                accumulated += chunk.text
-                if !chunk.text.isEmpty {
-                    let parts = TextUtilities.splitAnswer(
-                        TextUtilities.stripThinking(accumulated)
-                    )
+                stream.append(chunk.text)
+                // Nicht bei jedem Token melden. Jedes `emit` löst in der
+                // Oberfläche einen eigenen Sprung auf den MainActor samt
+                // SwiftUI-Neuzeichnung aus; bei 24 Token pro Sekunde ist das
+                // Arbeit, die niemand sieht. Ein Bild alle 50 ms liest sich
+                // identisch flüssig.
+                let now = Clock.now()
+                if !chunk.text.isEmpty, now - lastEmitAt >= Self.deltaEmitInterval {
+                    lastEmitAt = now
+                    let parts = stream.current
                     emit?(.answerDelta(
                         id: card.id, text: parts.spoken, details: parts.details
                     ))
@@ -587,7 +602,7 @@ public actor AssistantPipeline {
 
         var finished = card
         finished.question = question
-        let parts = TextUtilities.splitAnswer(TextUtilities.stripThinking(accumulated))
+        let parts = stream.finish()
         finished.text = parts.spoken
         finished.details = parts.details
         finished.isComplete = true
@@ -611,6 +626,11 @@ public actor AssistantPipeline {
         refinedQuestions.removeValue(forKey: id)
         classifyTasks.removeValue(forKey: id)
     }
+
+    /// Wie oft ein wachsender Text höchstens gemeldet wird. 50 ms sind unter
+    /// der Schwelle, ab der ein Mensch Einzelbilder auseinanderhält, und weit
+    /// über der Token-Rate der Modelle.
+    private static let deltaEmitInterval: Double = 0.05
 
     private var summaryModel: String {
         settings.fastModel.isEmpty ? settings.qualityModel : settings.fastModel

@@ -60,6 +60,10 @@ public enum SystemAudioPermission {
     }
 
     /// Whether macOS has already recorded a decision for this app.
+    ///
+    /// Gilt nur für die Bildschirmaufnahme. Der Core-Audio-Tap hängt an der
+    /// Kategorie *Audioaufnahme*, für die es keine Vorabfrage gibt – dort ist
+    /// der Versuch selbst die einzige Auskunft (siehe `canCapture`).
     public static var isGranted: Bool {
         CGPreflightScreenCaptureAccess()
     }
@@ -72,9 +76,14 @@ public enum SystemAudioPermission {
     }
 
     /// Opens the exact settings pane where the user can grant access.
-    public static func openSettings() {
+    /// Welcher Bereich das ist, hängt am Verfahren – der Tap steht unter
+    /// *Audioaufnahme*, nicht unter *Bildschirmaufnahme*.
+    public static func openSettings(
+        backend: AppSettings.SystemAudioBackend = .screenCapture
+    ) {
+        let anchor = backend == .processTap ? "Privacy_Microphone" : "Privacy_ScreenCapture"
         let url = URL(
-            string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+            string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)"
         )!
         NSWorkspaceOpen(url)
     }
@@ -90,10 +99,17 @@ public enum SystemAudioPermission {
     /// Prüft stattdessen zwei Dinge, die beide nur bei erteilter Freigabe
     /// zutreffen: der Stream startet ohne Fehler, und es kommen Puffer an.
     /// Ohne Freigabe wirft ScreenCaptureKit `-3801`.
-    public static func canCapture(timeout: Double = 3) async -> Bool {
-        guard isGranted else { return false }
+    /// `backend` muss dasselbe sein, das die Sitzung später benutzt. Sonst
+    /// prüft die App eine andere Berechtigung, als sie braucht.
+    public static func canCapture(
+        backend: AppSettings.SystemAudioBackend = .screenCapture,
+        timeout: Double = 3
+    ) async -> Bool {
+        // Die Vorabfrage gibt es nur für die Bildschirmaufnahme. Beim Tap wäre
+        // sie schlicht die falsche Frage, also wird direkt gemessen.
+        if backend == .screenCapture, !isGranted { return false }
 
-        let capture = ScreenCaptureAudio()
+        let capture = backend.makeCapture()
         let failed = FlagBox()
         capture.onStatusChange = { _ in failed.set() }
 
@@ -108,7 +124,7 @@ public enum SystemAudioPermission {
         while Clock.now() < deadline {
             try? await Task.sleep(for: .milliseconds(200))
             if failed.value { return false }
-            if capture.diagnostics.deliveredFrames > 0 { return true }
+            if capture.deliveredFrameCount > 0 { return true }
         }
         return false
     }
@@ -122,8 +138,11 @@ public enum SystemAudioPermission {
 
     /// Listens for `seconds` and reports what actually arrived.
     /// `requireSound` decides whether pure silence counts as failure.
-    public static func verify(seconds: Double = 4) async -> (frames: Int, peak: Float) {
-        let capture = ScreenCaptureAudio()
+    public static func verify(
+        backend: AppSettings.SystemAudioBackend = .screenCapture,
+        seconds: Double = 4
+    ) async -> (frames: Int, peak: Float) {
+        let capture = backend.makeCapture()
         let box = Box()
         do {
             try capture.start { chunk in

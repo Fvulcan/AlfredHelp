@@ -132,16 +132,37 @@ public enum OllamaInstaller {
         progress(Progress(text: "Ollama wird abgelegt …", fraction: 0.96))
         let destination = try installLocation()
 
-        // Ab hier ist die geprüfte Fassung vorhanden. Was am Zielort liegt, ist
-        // eine Ruine – sonst hätte der Aufrufer gar nicht erst installiert.
-        if FileManager.default.fileExists(atPath: destination.path) {
-            try? FileManager.default.removeItem(at: destination)
+        // Was am Zielort liegt, ist aller Voraussicht nach eine Ruine – sonst
+        // hätte der Aufrufer gar nicht erst installiert. „Aller Voraussicht
+        // nach" ist aber keine Grundlage, um es zu löschen: `installLocation()`
+        // kann durchaus auf ein vorhandenes Ollama zeigen, das der Supervisor
+        // nur nicht erkannt hat. Deshalb wird es beiseitegelegt und erst
+        // weggeworfen, wenn das Verschieben wirklich geklappt hat. Scheitert es
+        // – volle Platte, gesperrte Datei –, kommt das Alte zurück, statt dass
+        // der Nutzer am Ende gar kein Ollama mehr hat.
+        let manager = FileManager.default
+        var displaced: URL?
+        if manager.fileExists(atPath: destination.path) {
+            let aside = destination
+                .deletingLastPathComponent()
+                .appendingPathComponent("Ollama.app.ersetzt-\(UUID().uuidString)")
+            do {
+                try manager.moveItem(at: destination, to: aside)
+                displaced = aside
+            } catch {
+                throw InstallError.moveFailed(error.localizedDescription)
+            }
         }
+
         do {
-            try FileManager.default.moveItem(at: bundle, to: destination)
+            try manager.moveItem(at: bundle, to: destination)
         } catch {
+            if let displaced {
+                try? manager.moveItem(at: displaced, to: destination)
+            }
             throw InstallError.moveFailed(error.localizedDescription)
         }
+        if let displaced { try? manager.removeItem(at: displaced) }
 
         // Der Quarantäne-Merker führt beim Start zum Gatekeeper-Dialog. Er wird
         // erst hier entfernt – nachdem Entwickler-ID-Signatur und Team-Kennung
@@ -156,27 +177,55 @@ public enum OllamaInstaller {
 
     // MARK: - Prüfung
 
-    /// Wirft, sobald irgendetwas an der Herkunft nicht stimmt.
-    static func verify(_ bundle: URL) throws {
-        let integrity = shell("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle.path])
-        guard integrity.status == 0 else {
-            throw InstallError.signatureInvalid(
-                integrity.output.isEmpty ? "Status \(integrity.status)" : integrity.output
-            )
-        }
+    /// Der Anforderungsausdruck, den das Bündel erfüllen muss.
+    ///
+    /// Drei Aussagen in einer: die Kette hängt an Apples Wurzel, das
+    /// Blattzertifikat ist ein Entwickler-ID-Programmzertifikat (die
+    /// Erweiterung `1.2.840.113635.100.6.1.13` gibt es nur dort), und die
+    /// Organisationseinheit ist die Team-Kennung des Herstellers.
+    /// Das führende `=` ist nicht schmückend: ohne es deutet `codesign` das
+    /// Argument von `-R` als *Dateipfad* zu einer Anforderungsdatei und
+    /// scheitert – jedes Bündel würde abgelehnt, auch das echte.
+    static var signingRequirement: String {
+        "=anchor apple generic"
+            + " and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
+            + " and certificate leaf[subject.OU] = \"\(expectedTeamIdentifier)\""
+    }
 
-        // `codesign -dv` schreibt nach stderr; `shell` fängt beides ein.
+    /// Wirft, sobald irgendetwas an der Herkunft nicht stimmt.
+    ///
+    /// Geprüft wird mit **einem** Aufruf gegen einen Anforderungsausdruck, nicht
+    /// mit zwei Aufrufen und einem Textvergleich auf deren Ausgabe. Der
+    /// Unterschied ist nicht kosmetisch: `codesign -dv` ist ein Diagnoseformat
+    /// ohne Zusage über seinen Aufbau, und ein Aufruf, der gar nicht erst
+    /// zustande kommt, liefert einen leeren Text – bei einer Prüfung per
+    /// `contains` fällt das nur dadurch auf, dass zufällig nichts passt. Der
+    /// Rückgabestatus von `-R` ist dagegen die vollständige Aussage.
+    static func verify(_ bundle: URL) throws {
+        let result = shell("/usr/bin/codesign", [
+            "--verify", "--deep", "--strict",
+            "-R", signingRequirement,
+            bundle.path
+        ])
+        guard result.status == 0 else {
+            let detail = result.output.isEmpty ? "Status \(result.status)" : result.output
+            // Eine heile, aber fremde Signatur ist etwas anderes als eine
+            // kaputte – der Nutzer soll die beiden auseinanderhalten können.
+            let intact = shell("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle.path])
+            if intact.status == 0 {
+                throw InstallError.unexpectedPublisher(describePublisher(of: bundle))
+            }
+            throw InstallError.signatureInvalid(detail)
+        }
+    }
+
+    /// Wer das Bündel wirklich signiert hat – nur für die Fehlermeldung.
+    private static func describePublisher(of bundle: URL) -> String {
         let details = shell("/usr/bin/codesign", ["-dv", "--verbose=4", bundle.path])
-        guard details.output.contains("TeamIdentifier=\(expectedTeamIdentifier)") else {
-            let found = details.output
-                .split(separator: "\n")
-                .first { $0.hasPrefix("TeamIdentifier=") }
-                .map(String.init) ?? "keine Team-Kennung"
-            throw InstallError.unexpectedPublisher(found)
-        }
-        guard details.output.contains("Authority=Developer ID Application") else {
-            throw InstallError.unexpectedPublisher("keine Entwickler-ID-Signatur")
-        }
+        return details.output
+            .split(separator: "\n")
+            .first { $0.hasPrefix("TeamIdentifier=") }
+            .map(String.init) ?? "keine Team-Kennung"
     }
 
     /// Sucht das Programmbündel im entpackten Archiv – oberste Ebene zuerst.

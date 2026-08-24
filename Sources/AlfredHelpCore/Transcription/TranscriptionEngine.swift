@@ -50,6 +50,55 @@ public struct SilenceGateOptions: Sendable {
     public init() {}
 }
 
+/// Entscheidet, ob gerade gesprochen wird.
+///
+/// Reine Rechnerei auf Rahmenpositionen – bewusst herausgelöst aus
+/// `SourceTranscriber`: dort steckte sie zwischen Resampler und
+/// `SpeechAnalyzer` fest und war nur mit laufender Spracherkennung zu prüfen,
+/// also gar nicht. Der Puffer für den Vorlauf bleibt beim Aufrufer, hier steht
+/// nur die Entscheidung.
+struct SilenceGate {
+
+    enum Decision: Equatable {
+        /// Durchreichen. Entweder ist die Schaltung aus oder sie steht offen.
+        case pass
+        /// Die Schaltung geht auf: erst den Vorlauf nachspielen, damit die
+        /// erste Silbe nicht fehlt, dann diesen Block.
+        case openAndReplayPreroll
+        /// Zurückhalten und in den Vorlauf legen.
+        case hold
+    }
+
+    let options: SilenceGateOptions
+    private var lastSpeechPosition: Int64 = .min
+    private var isOpen = false
+
+    init(options: SilenceGateOptions) {
+        self.options = options
+    }
+
+    /// `position` ist die Rahmennummer, bei der dieser Block beginnt.
+    mutating func decide(peak: Float, position: Int64, frames: Int64, rate: Double) -> Decision {
+        guard options.enabled else { return .pass }
+
+        if peak >= options.threshold { lastSpeechPosition = position + frames }
+        let holdFrames = Int64(options.holdSeconds * rate)
+        let shouldBeOpen = lastSpeechPosition != .min
+            && position <= lastSpeechPosition + holdFrames
+
+        guard shouldBeOpen else {
+            isOpen = false
+            return .hold
+        }
+        guard !isOpen else { return .pass }
+        isOpen = true
+        return .openAndReplayPreroll
+    }
+
+    /// Nur für Tests und Diagnose.
+    var isCurrentlyOpen: Bool { isOpen }
+}
+
 /// Drives one `SpeechAnalyzer` for a single audio source.
 ///
 /// Split per source on purpose: two independent analyzers keep the two
@@ -73,10 +122,9 @@ public final class SourceTranscriber: @unchecked Sendable {
 
     // Silence gate state (only touched on `queue`).
     private var framePosition: Int64 = 0
-    private var lastSpeechPosition: Int64 = .min
+    private var gate: SilenceGate
     private var preroll: [(position: Int64, buffer: AVAudioPCMBuffer)] = []
     private var prerollFrames: Int = 0
-    private var isGateOpen = false
 
     public private(set) var locale: Locale
 
@@ -84,6 +132,7 @@ public final class SourceTranscriber: @unchecked Sendable {
         self.source = source
         self.locale = locale
         self.gateOptions = gate
+        self.gate = SilenceGate(options: gate)
         self.queue = DispatchQueue(label: "de.alfredhelp.transcribe.\(source.rawValue)", qos: .userInitiated)
     }
 
@@ -185,10 +234,9 @@ public final class SourceTranscriber: @unchecked Sendable {
 
         queue.sync {
             framePosition = 0
-            lastSpeechPosition = .min
+            gate = SilenceGate(options: gateOptions)
             preroll.removeAll()
             prerollFrames = 0
-            isGateOpen = false
         }
     }
 
@@ -228,31 +276,21 @@ public final class SourceTranscriber: @unchecked Sendable {
         let position = framePosition
         framePosition += frames
 
-        guard gateOptions.enabled else {
-            emit(converted, at: position, rate: analyzerFormat.sampleRate, into: continuation)
-            return
-        }
-
         let rate = analyzerFormat.sampleRate
-        if chunk.peak >= gateOptions.threshold {
-            lastSpeechPosition = position + frames
-        }
-        let holdFrames = Int64(gateOptions.holdSeconds * rate)
-        let shouldBeOpen = lastSpeechPosition != .min && position <= lastSpeechPosition + holdFrames
-
-        if shouldBeOpen {
-            if !isGateOpen {
-                // Speech just started: replay the pre-roll so no syllable is lost.
-                for entry in preroll {
-                    emit(entry.buffer, at: entry.position, rate: rate, into: continuation)
-                }
-                preroll.removeAll()
-                prerollFrames = 0
-                isGateOpen = true
-            }
+        switch gate.decide(peak: chunk.peak, position: position, frames: frames, rate: rate) {
+        case .pass:
             emit(converted, at: position, rate: rate, into: continuation)
-        } else {
-            isGateOpen = false
+
+        case .openAndReplayPreroll:
+            // Speech just started: replay the pre-roll so no syllable is lost.
+            for entry in preroll {
+                emit(entry.buffer, at: entry.position, rate: rate, into: continuation)
+            }
+            preroll.removeAll()
+            prerollFrames = 0
+            emit(converted, at: position, rate: rate, into: continuation)
+
+        case .hold:
             preroll.append((position, converted))
             prerollFrames += Int(frames)
             let maxPreroll = Int(gateOptions.prerollSeconds * rate)

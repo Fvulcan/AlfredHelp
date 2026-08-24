@@ -60,6 +60,15 @@ public enum PipelineEvent: Sendable {
     case answerQuestionRefined(id: UUID, question: String)
     case answerDelta(id: UUID, text: String, details: String)
     case answerFinished(AnswerCard)
+    /// Die Antwort wurde fallengelassen, bevor sie fertig war – die Frage hat
+    /// sich erledigt, etwa weil der Sprecher sie selbst beantwortet hat.
+    ///
+    /// Eigenes Ereignis statt einer `answerFinished`-Karte mit dem Text
+    /// „verworfen" im Fehlerfeld: dieser Text wurde auf der anderen Seite der
+    /// Modulgrenze wieder verglichen, und ein Tippfehler auf einer der beiden
+    /// Seiten hätte verworfene Karten stehen lassen, ohne dass ein Test das
+    /// bemerkt.
+    case answerDiscarded(id: UUID)
     case memory(MemorySnapshot)
     /// Der Systemaudio-Tap läuft, bekommt aber keine Daten – das passiert
     /// ausschließlich, wenn die Berechtigung „Audioaufnahme“ fehlt.

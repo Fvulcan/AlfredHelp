@@ -21,15 +21,29 @@ public enum TextUtilities {
         return result
     }
 
+    /// Ob irgendwo ein Denkblock beginnt. Spart den vollen `stripThinking`-Lauf
+    /// im Regelfall: die App fragt die Modelle mit `think: false`, ein `<think>`
+    /// kommt also normalerweise gar nicht vor.
+    static func containsThinkingTag(_ text: String) -> Bool {
+        text.utf8.count >= 7 && text.contains("<think>")
+    }
+
     /// Strips wrapping quotes and leading "Übersetzung:" style prefixes that
     /// smaller models sometimes add despite instructions.
     public static func cleanModelText(_ text: String) -> String {
-        var result = stripThinking(text).trimmingCharacters(in: .whitespacesAndNewlines)
+        var result = (containsThinkingTag(text) ? stripThinking(text) : text)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         let prefixes = [
             "übersetzung:", "translation:", "deutsch:", "german:",
             "antwort:", "answer:", "auf deutsch:"
         ]
-        for prefix in prefixes where result.lowercased().hasPrefix(prefix) {
+        // Nur den Anfang kleinschreiben, nicht den ganzen Text: die Funktion
+        // läuft beim Streamen pro Token, und `result.lowercased()` legte dabei
+        // je Präfix eine vollständige Kopie an – sieben Kopien des gesamten
+        // bisherigen Textes für jedes einzelne Token.
+        let longest = prefixes.map(\.count).max() ?? 0
+        let head = String(result.prefix(longest)).lowercased()
+        for prefix in prefixes where head.hasPrefix(prefix) {
             result = String(result.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
             break
         }
@@ -577,16 +591,10 @@ public enum TextUtilities {
         // Tolerate the shapes models reach for when they drift from the prompt.
         // Decorated forms come first so the bare marker does not match inside
         // them and leave the decoration behind on both sides.
-        let variants = [
-            "**\(marker)**", "*\(marker)*", "__\(marker)__",
-            marker, "[[MEHR]]", "TEIL 2"
-        ]
-        for variant in variants {
-            if let range = text.range(of: variant) {
-                let spoken = String(text[..<range.lowerBound])
-                let details = String(text[range.upperBound...])
-                return (clean(spoken), clean(details))
-            }
+        if let hit = findMarker(in: text, marker: marker) {
+            let spoken = String(text[..<hit.range.lowerBound])
+            let details = String(text[hit.range.upperBound...])
+            return (cleanAnswerPart(spoken), cleanAnswerPart(details))
         }
 
         // No marker yet: everything is spoken, minus a half-arrived marker.
@@ -598,10 +606,51 @@ public enum TextUtilities {
                 break
             }
         }
-        return (clean(spoken), "")
+        return (cleanAnswerPart(spoken), "")
     }
 
-    private static func clean(_ text: String) -> String {
+    /// Ein Marker-Fund samt der Frage, ob er endgültig ist.
+    struct MarkerHit {
+        let range: Range<String.Index>
+        /// Kann eine höherwertige Variante diesen Fund noch überholen?
+        ///
+        /// Ja, solange dem Fund eine Auszeichnung vorausgeht: aus
+        /// `**Hintergrund` wird eine Zeile später `**Hintergrund**`, und dann
+        /// liegt die Trennstelle zwei Zeichen weiter vorn. Das gilt über zwei
+        /// Stufen – auch ein bereits gefundenes `*Hintergrund*` kann noch zu
+        /// `**Hintergrund**` werden. Wer zu früh festlegt, lässt die
+        /// Sternchen im gesprochenen Teil stehen.
+        let isSettled: Bool
+    }
+
+    /// Sucht die Trennstelle zwischen Gesprochenem und Hintergrund.
+    ///
+    /// Die Reihenfolge ist Absicht: ausgezeichnete Formen zuerst, damit der
+    /// nackte Marker nicht mitten in ihnen greift und die Auszeichnung auf
+    /// beiden Seiten liegen lässt.
+    static func findMarker(in text: String, marker: String) -> MarkerHit? {
+        let variants = [
+            "**\(marker)**", "*\(marker)*", "__\(marker)__",
+            marker, "[[MEHR]]", "TEIL 2"
+        ]
+        for (rank, variant) in variants.enumerated() {
+            guard let range = text.range(of: variant) else { continue }
+            // Die höchstwertige Form kann von nichts mehr überholt werden.
+            var settled = rank == 0
+            if !settled {
+                if range.lowerBound == text.startIndex {
+                    settled = true
+                } else {
+                    let before = text[text.index(before: range.lowerBound)]
+                    settled = !(before == "*" || before == "_")
+                }
+            }
+            return MarkerHit(range: range, isSettled: settled)
+        }
+        return nil
+    }
+
+    static func cleanAnswerPart(_ text: String) -> String {
         var result = text.trimmingCharacters(in: .whitespacesAndNewlines)
 
         // Models label the parts even when told not to, and they do it with
@@ -626,6 +675,91 @@ public enum TextUtilities {
             break
         }
         return result
+    }
+
+    /// Baut eine streamende Antwort Stück für Stück zusammen.
+    ///
+    /// Der naheliegende Weg – bei jedem Token `splitAnswer(stripThinking(alles))`
+    /// – ist quadratisch: sechs Markervarianten werden über den **gesamten**
+    /// bisherigen Text gesucht, dazu zwei Aufräumläufe, und das für jedes
+    /// einzelne Token. Das läuft auf dem Pipeline-Actor, blockiert also
+    /// Aufnahme, Übersetzung und Klassifikation – ausgerechnet in der Phase, in
+    /// der es auf Latenz ankommt.
+    ///
+    /// Ausgenutzt wird hier, dass Text nur hinten wächst: sobald die Trennstelle
+    /// endgültig feststeht, ist der gesprochene Teil fertig und jedes weitere
+    /// Token hängt nur noch an den Hintergrund an. Gesucht wird ab da nichts
+    /// mehr.
+    ///
+    /// `finish()` rechnet bewusst noch einmal vollständig – das Ergebnis, das
+    /// gespeichert und angezeigt wird, ist damit Zeichen für Zeichen dasselbe
+    /// wie vorher.
+    public struct AnswerStreamFormatter {
+
+        private let marker: String
+        private var accumulated = ""
+        /// Steht die Trennstelle fest, ist das hier der fertige Sprechteil.
+        private var latchedSpoken: String?
+        private var detailsRaw = ""
+        /// Ist überhaupt ein Denkblock im Spiel? Die Modelle werden mit
+        /// `think: false` gefragt, im Regelfall also nicht – dann entfällt
+        /// `stripThinking` ganz.
+        private var sawThinkingTag = false
+        /// Die letzten Zeichen, damit ein über zwei Chunks zerrissenes
+        /// `<think>` nicht durchrutscht.
+        private var tail = ""
+
+        public init(marker: String = Prompts.answerDetailMarker) {
+            self.marker = marker
+        }
+
+        public mutating func append(_ chunk: String) {
+            guard !chunk.isEmpty else { return }
+            accumulated += chunk
+
+            // Die Erkennung von Denkblöcken läuft **auch nach dem Einrasten**
+            // weiter. Sonst zeigte die Live-Ansicht ein rohes Denkprotokoll,
+            // das im gespeicherten Ergebnis anschließend fehlt: `finish()`
+            // rechnet immer über den gesamten Text, `current` aber sähe den
+            // Block nie. Ein Modell, das `think: false` übergeht, reicht dafür.
+            if !sawThinkingTag {
+                let window = tail + chunk
+                if window.contains("<") { sawThinkingTag = window.contains("<think>") }
+                tail = String(window.suffix(6))
+            }
+
+            if latchedSpoken != nil {
+                detailsRaw += chunk
+                return
+            }
+            latchIfPossible()
+        }
+
+        private mutating func latchIfPossible() {
+            let visible = sawThinkingTag ? stripThinking(accumulated) : accumulated
+            guard let hit = findMarker(in: visible, marker: marker), hit.isSettled else { return }
+            latchedSpoken = cleanAnswerPart(String(visible[..<hit.range.lowerBound]))
+            detailsRaw = String(visible[hit.range.upperBound...])
+        }
+
+        /// Was gerade angezeigt werden soll.
+        public var current: (spoken: String, details: String) {
+            if let latchedSpoken {
+                let details = sawThinkingTag ? stripThinking(detailsRaw) : detailsRaw
+                return (latchedSpoken, cleanAnswerPart(details))
+            }
+            return splitAnswer(
+                sawThinkingTag ? stripThinking(accumulated) : accumulated,
+                marker: marker
+            )
+        }
+
+        /// Das endgültige Ergebnis – volle Rechnung, ohne Abkürzung.
+        public func finish() -> (spoken: String, details: String) {
+            splitAnswer(stripThinking(accumulated), marker: marker)
+        }
+
+        public var rawText: String { accumulated }
     }
 
     /// Rough token estimate used for context budgeting. Deliberately

@@ -29,7 +29,7 @@ struct OnboardingView: View {
                     detail: "Damit AlfredHelp hört, was aus Teams, Zoom, dem Browser oder jeder anderen App kommt. macOS führt diese Freigabe unter „Bildschirm- & Systemaudioaufnahme“.",
                     state: model.systemAudioPermission,
                     action: { model.requestSystemAudioPermission() },
-                    settingsAction: { SystemAudioPermission.openSettings() }
+                    settingsAction: { model.openAudioPrivacySettings() }
                 )
 
                 PermissionRow(
@@ -105,13 +105,36 @@ struct OnboardingView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            // Was noch fehlt, steht direkt neben dem grauen Knopf. Vorher war
+            // nur der Knopf grau, und der Grund dafür stand – wenn überhaupt –
+            // weiter oben in einer der Zeilen. Wer die Freigabe gerade erteilt
+            // hatte und auf den Neustart wartete, sah bloß, dass es nicht
+            // weitergeht.
+            if let missing = blockingStep {
+                Text(missing)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
             Button("Später") { dismiss() }
             Button("Fertig") { dismiss() }
                 .buttonStyle(.borderedProminent)
-                .disabled(!model.systemAudioPermission.isUsable
-                          || model.settings.qualityModel.isEmpty)
+                .disabled(blockingStep != nil)
+                .accessibilityHint(blockingStep ?? "")
         }
         .padding(16)
+    }
+
+    /// Der eine Schritt, der „Fertig“ gerade noch im Weg steht – oder `nil`,
+    /// wenn alles beisammen ist. Reihenfolge nach Aufwand: die Freigabe
+    /// zuerst, weil sie ohne die App gar nicht zu erteilen ist.
+    private var blockingStep: String? {
+        if !model.systemAudioPermission.isUsable {
+            return "Noch offen: Freigabe für den Systemton"
+        }
+        if model.settings.qualityModel.isEmpty {
+            return "Noch offen: ein Antwortmodell auswählen"
+        }
+        return nil
     }
 }
 

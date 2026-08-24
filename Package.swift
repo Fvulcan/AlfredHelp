@@ -12,8 +12,7 @@ let package = Package(
         .target(
             name: "AlfredHelpCore",
             swiftSettings: [
-                .swiftLanguageMode(.v6),
-                .unsafeFlags(["-Onone"], .when(configuration: .debug))
+                .swiftLanguageMode(.v6)
             ]
         ),
         .executableTarget(

@@ -132,7 +132,7 @@ final class AppModel {
         // Aufnahme jetzt gerade funktioniert – nicht, ob seit dem letzten Start
         // eine Prüfsumme gewandert ist und schon gar nicht, ob zufällig jemand
         // spricht. Deshalb eine stille Kurzprüfung statt einer Rückfrage.
-        let canCapture = await SystemAudioPermission.canCapture()
+        let canCapture = await SystemAudioPermission.canCapture(backend: settings.systemAudioBackend)
         if canCapture {
             systemAudioPermission = .granted
             if !settings.systemAudioVerified
@@ -324,18 +324,17 @@ final class AppModel {
 
     /// Öffnet den Bereich, in dem die Audio-Berechtigung erteilt wird.
     func openAudioPrivacySettings() {
-        SystemAudioPermission.openSettings()
+        SystemAudioPermission.openSettings(backend: settings.systemAudioBackend)
     }
 
     func start() async {
         guard !sessionState.isRunning else { return }
         needsAudioPermission = false
-        guard ollamaReachable else {
-            push(.problem, "Ollama ist nicht erreichbar – bitte zuerst starten.")
-            return
+        if !ollamaReachable {
+            guard await recoverOllama() else { return }
         }
         guard !settings.fastModel.isEmpty, !settings.qualityModel.isEmpty else {
-            push(.problem, "Bitte zuerst Modelle in den Einstellungen auswählen.")
+            push(.problem, "Es ist noch kein Modell gewählt. Einstellungen › Modelle – dort ein Antwort- und ein Schnellmodell auswählen.")
             return
         }
         isBusy = true
@@ -344,7 +343,7 @@ final class AppModel {
             try await coordinator.start()
             showOverlay()
         } catch {
-            push(.problem, error.localizedDescription)
+            push(.problem, Self.actionable("Das Zuhören ließ sich nicht starten", error))
         }
     }
 
@@ -372,13 +371,41 @@ final class AppModel {
         Task { await coordinator.resetConversation() }
     }
 
+    /// Kann gerade überhaupt geantwortet werden?
+    ///
+    /// Ohne laufende Sitzung gibt es keine letzte Äußerung, auf die sich eine
+    /// Antwort beziehen könnte, und ohne erreichbares Ollama niemanden, der
+    /// sie schreibt.
+    var canAnswerNow: Bool {
+        sessionState.isRunning && ollamaReachable
+    }
+
+    /// Erzwingt eine Antwort auf die letzte Äußerung.
+    ///
+    /// Geht das gerade nicht, wird das **gesagt**. Vorher passierte sichtbar
+    /// nichts: der Knopf im Overlay war im Gegensatz zum Menüpunkt nie
+    /// deaktiviert, und das globale Kürzel ⌥⌘A ist ohnehin immer scharf. Wer es
+    /// mitten im Gespräch drückt, soll nicht raten müssen, ob die App ihn
+    /// gehört hat.
     func answerNow() {
+        guard canAnswerNow else {
+            if !sessionState.isRunning {
+                push(.problem, "AlfredHelp hört gerade nicht zu – mit ⌥⌘L starten.")
+            } else {
+                Task { await recoverOllama() }
+            }
+            return
+        }
         Task { await coordinator.answerNow() }
     }
 
     /// Beantwortet die angeklickte Transkriptzeile – der Rettungsanker, wenn
     /// die automatische Erkennung eine Frage übersehen hat.
     func answerUtterance(_ id: UUID) {
+        guard ollamaReachable else {
+            Task { await recoverOllama() }
+            return
+        }
         Task { await coordinator.answer(utteranceID: id) }
     }
 
@@ -386,7 +413,11 @@ final class AppModel {
         Task {
             isBusy = true
             defer { isBusy = false }
-            do { try await coordinator.restart() } catch { push(.problem, error.localizedDescription) }
+            do {
+                try await coordinator.restart()
+            } catch {
+                push(.problem, Self.actionable("Die Aufnahme ließ sich nicht neu starten", error))
+            }
         }
     }
 
@@ -438,7 +469,7 @@ final class AppModel {
         guard !isVerifyingAudio else { return }
         isVerifyingAudio = true
         Task {
-            let result = await SystemAudioPermission.verify(seconds: 4)
+            let result = await SystemAudioPermission.verify(backend: settings.systemAudioBackend, seconds: 4)
             isVerifyingAudio = false
 
             guard result.frames > 0 else {
@@ -494,7 +525,7 @@ final class AppModel {
                 push(.info, "\(name) ist bereit.")
             } catch {
                 pullStatus = nil
-                push(.problem, "Download fehlgeschlagen: \(error.localizedDescription)")
+                push(.problem, Self.actionable("\(name) ließ sich nicht laden", error))
             }
         }
     }
@@ -578,12 +609,11 @@ final class AppModel {
             if !text.isEmpty { answers[index].text = text }
             answers[index].details = details
 
+        case .answerDiscarded(let id):
+            answers.removeAll { $0.id == id }
+
         case .answerFinished(let card):
             guard let index = answers.firstIndex(where: { $0.id == card.id }) else { return }
-            if card.errorMessage == "verworfen" {
-                answers.remove(at: index)
-                return
-            }
             answers[index] = card
             if let latency = card.timeToFirstWordMilliseconds {
                 recentAnswerLatencies.append(latency)
@@ -611,6 +641,50 @@ final class AppModel {
         case .failure(let text):
             push(.problem, text)
         }
+    }
+
+    /// Setzt eine Systemmeldung in einen Satz, der sagt, **was** nicht ging.
+    ///
+    /// `error.localizedDescription` allein ist eine Systemformulierung: sie
+    /// beschreibt den technischen Zustand, nennt aber weder den Vorgang, an dem
+    /// es lag, noch einen nächsten Schritt. Wer mitten in einer Besprechung
+    /// „The operation couldn’t be completed" liest, weiß danach genauso viel
+    /// wie davor.
+    private static func actionable(_ what: String, _ error: Error) -> String {
+        let detail = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Fehler aus dem eigenen Code tragen ihren Rat schon in sich – die
+        // Audio-Fehler etwa nennen den Bereich in den Systemeinstellungen
+        // beim Namen. Solche Texte werden nicht verwässert.
+        if error is LocalizedError, !detail.isEmpty {
+            return "\(what): \(detail)"
+        }
+        return "\(what): \(detail) – erneut versuchen; bleibt es dabei, hilft ein Neustart von AlfredHelp."
+    }
+
+    /// Versucht, den lokalen Dienst selbst wieder ans Laufen zu bringen.
+    ///
+    /// Vorher stand hier „Ollama ist nicht erreichbar – bitte zuerst starten."
+    /// Das widersprach der eigenen Zusage in den Einstellungen, dass AlfredHelp
+    /// Ollama selbst startet – und verlangte vom Nutzer eine Handlung, für die
+    /// es mit `OllamaSupervisor.ensureRunning` längst einen Weg gibt. Jetzt
+    /// wird der Weg gegangen, statt ihn zu verlangen.
+    @discardableResult
+    private func recoverOllama() async -> Bool {
+        push(.info, "Ollama antwortet nicht – wird gestartet …")
+        let running = await OllamaSupervisor.ensureRunning(
+            client: coordinator.client, timeout: .seconds(15)
+        )
+        ollamaReachable = running
+        guard running else {
+            push(.problem, OllamaSupervisor.isInstalledAnywhere
+                 ? "Ollama ließ sich nicht starten. Einstellungen › Modelle › „Erneut prüfen“ – hilft das nicht, Ollama einmal von Hand beenden und neu öffnen."
+                 : "Ollama fehlt auf diesem Mac. Einstellungen › Modelle › „Erneut prüfen“ holt es nach.")
+            return false
+        }
+        ollamaVersion = (try? await coordinator.client.version()) ?? ""
+        await refreshModels()
+        push(.info, "Ollama läuft wieder.")
+        return true
     }
 
     private func push(_ kind: Notice.Kind, _ text: String) {

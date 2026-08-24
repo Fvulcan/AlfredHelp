@@ -21,13 +21,28 @@ public final class SessionCoordinator: @unchecked Sendable {
     public let pipeline: AssistantPipeline
 
     private let settingsStore: SettingsStore
-    private var systemCapture: (any AudioCapturing)?
     private let microphone = MicrophoneCapture()
     private let assemblerQueue = DispatchQueue(label: "de.alfredhelp.assembler")
     private let stateLock = NSLock()
 
+    // MARK: Unter `stateLock`
+    //
+    // Alles ab hier wird aus mehreren Threads angefasst – dem Audio-Callback,
+    // der `assemblerQueue`, dem Pegel-Timer und der Main-Queue. Die Klasse ist
+    // `@unchecked Sendable`, der Compiler prüft hier also nichts; ein
+    // ungesicherter Zugriff auf eine der Objektreferenzen unten ist kein
+    // veralteter Wert, sondern eine überzählige Freigabe.
+    private var systemCapture: (any SystemAudioCapturing)?
     private var systemTranscriber: SourceTranscriber?
     private var microphoneTranscriber: SourceTranscriber?
+    /// Läuft gerade ein Startvorgang? `isRunning` allein genügt als Wächter
+    /// nicht: es wird erst am Ende von `bringUp()` gesetzt, also erst nach
+    /// Modellbeschaffung und Erfassungsaufbau – Sekunden später.
+    private var isStarting = false
+    /// Kam während des Aufbaus ein Stopp-Wunsch? Er kann dort nicht sofort
+    /// ausgeführt werden – abzubauen ist erst etwas, wenn der Aufbau steht –,
+    /// darf aber auch nicht verlorengehen.
+    private var stopRequested = false
     private var systemAssembler = UtteranceAssembler(source: .system)
     private var microphoneAssembler = UtteranceAssembler(source: .microphone)
     private var idleTimer: DispatchSourceTimer?
@@ -56,32 +71,26 @@ public final class SessionCoordinator: @unchecked Sendable {
     }
 
     /// Baut die Systemton-Erfassung passend zur Einstellung auf.
-    private func makeSystemCapture(_ settings: AppSettings) -> any AudioCapturing {
-        switch settings.systemAudioBackend {
-        case .screenCapture:
-            let capture = ScreenCaptureAudio()
-            capture.onStatusChange = { [weak self] message in
-                self?.emit(.notice(message))
-            }
-            return capture
-        case .processTap:
-            let capture = SystemAudioTap()
-            capture.onStatusChange = { [weak self] message in
-                self?.emit(.notice(message))
-            }
-            return capture
+    ///
+    /// Die Wahl des Verfahrens liegt bei der Einstellung selbst – dieselbe
+    /// Fabrik benutzt auch die Freigabeprüfung, damit beide dasselbe prüfen.
+    private func makeSystemCapture(_ settings: AppSettings) -> any SystemAudioCapturing {
+        let capture = settings.systemAudioBackend.makeCapture()
+        capture.onStatusChange = { [weak self] message in
+            self?.emit(.notice(message))
         }
+        return capture
     }
 
     /// Wie viele Rahmen die Systemton-Erfassung bisher geliefert hat.
+    /// Wird aus dem Berechtigungs-Wächter auf der Main-Queue gelesen, während
+    /// `stop()` das Feld nebenher leert – deshalb über das Lock.
     private var systemFramesDelivered: Int {
-        if let sck = systemCapture as? ScreenCaptureAudio { return sck.diagnostics.deliveredFrames }
-        if let tap = systemCapture as? SystemAudioTap { return tap.diagnostics.deliveredFrames }
-        return 0
+        stateLock.withLock { systemCapture }?.deliveredFrameCount ?? 0
     }
 
-    private var systemDeviceName: String {
-        (systemCapture as? SystemAudioTap)?.tappedDeviceName ?? "Systemmischung"
+    private static func deviceName(of capture: (any SystemAudioCapturing)?) -> String {
+        (capture as? SystemAudioTap)?.tappedDeviceName ?? "Systemmischung"
     }
 
     public var currentState: SessionState {
@@ -91,10 +100,24 @@ public final class SessionCoordinator: @unchecked Sendable {
     // MARK: - Lifecycle
 
     public func start() async throws {
-        guard !currentState.isRunning else { return }
+        // Der Wächter muss die Absicht sofort festhalten, nicht erst das
+        // Ergebnis. Sonst bauen zwei überlappende Aufrufe – etwa `bootstrap()`
+        // und die Freigabeprüfung, die beide `autoStartIfReady()` anstoßen –
+        // zwei vollständige Aufnahmeketten auf; die erste wird von der zweiten
+        // überschrieben, ist danach unerreichbar und hält Sprachmodell-
+        // Reservierung und Audio-Engine bis zum Programmende fest.
+        let mayStart = stateLock.withLock { () -> Bool in
+            guard !state.isRunning, !isStarting else { return false }
+            isStarting = true
+            stopRequested = false
+            return true
+        }
+        guard mayStart else { return }
+
         do {
             try await bringUp()
         } catch {
+            stateLock.withLock { isStarting = false; stopRequested = false }
             // Ein Start kann auf halber Strecke scheitern – etwa wenn die
             // Systemton-Erfassung nicht aufgeht, nachdem die Erkenner schon
             // laufen. Ohne Aufräumen bleiben die stehen: `isRunning` wurde nie
@@ -104,6 +127,17 @@ public final class SessionCoordinator: @unchecked Sendable {
             await rollBack()
             throw error
         }
+
+        // Wer während des Aufbaus gestoppt hat, hat es ernst gemeint. Der
+        // Wunsch wird hier eingelöst – vorher lief der Aufbau ungestört zu Ende
+        // und die Sitzung stand trotz ausdrücklichem Stopp.
+        let cancelled = stateLock.withLock { () -> Bool in
+            isStarting = false
+            let value = stopRequested
+            stopRequested = false
+            return value
+        }
+        if cancelled { await stop(archive: false) }
     }
 
     private func bringUp() async throws {
@@ -130,7 +164,7 @@ public final class SessionCoordinator: @unchecked Sendable {
                     self?.emit(.failure("Systemaudio-Erkennung gestoppt: \(error.localizedDescription)"))
                 }
             )
-            systemTranscriber = transcriber
+            stateLock.withLock { systemTranscriber = transcriber }
         }
 
         if settings.captureMicrophone {
@@ -145,25 +179,39 @@ public final class SessionCoordinator: @unchecked Sendable {
                         self?.emit(.failure("Mikrofon-Erkennung gestoppt: \(error.localizedDescription)"))
                     }
                 )
-                microphoneTranscriber = transcriber
+                stateLock.withLock { microphoneTranscriber = transcriber }
             } else {
                 emit(.notice("Ohne Mikrofonzugriff wird nur die Gegenseite transkribiert."))
             }
         }
 
         // Then the audio taps.
+        //
+        // Der Erkenner wird bewusst **ins Closure gefasst** statt im Callback
+        // aus dem Feld gelesen: der Callback läuft auf dem Audio-Thread, und
+        // ein Feldzugriff dort wäre genau der Zugriff, den `stop()` nebenher
+        // auf nil setzt. So sieht der Audio-Thread nur noch eine unveränderliche
+        // lokale Referenz – schwach gehalten, damit `stop()` weiterhin das
+        // letzte Wort hat und die Einspeisung danach ins Leere läuft.
+        let (systemSide, microphoneSide) = stateLock.withLock {
+            (systemTranscriber, microphoneTranscriber)
+        }
+
         if settings.captureSystemAudio {
             let capture = makeSystemCapture(settings)
-            try capture.start { [weak self] chunk in
-                self?.consume(chunk)
+            try capture.start { [weak self, weak systemSide] chunk in
+                systemSide?.feed(chunk)
+                self?.noteLevel(chunk)
             }
-            systemCapture = capture
-            updateState { $0.systemAudioActive = true; $0.tappedDevice = self.systemDeviceName }
+            let name = Self.deviceName(of: capture)
+            stateLock.withLock { systemCapture = capture }
+            updateState { $0.systemAudioActive = true; $0.tappedDevice = name }
         }
-        if microphoneTranscriber != nil {
+        if let microphoneSide {
             do {
-                try microphone.start { [weak self] chunk in
-                    self?.consume(chunk)
+                try microphone.start { [weak self, weak microphoneSide] chunk in
+                    microphoneSide?.feed(chunk)
+                    self?.noteLevel(chunk)
                 }
                 updateState { $0.microphoneActive = true }
             } catch {
@@ -194,16 +242,7 @@ public final class SessionCoordinator: @unchecked Sendable {
     /// ja nicht – und ohne Archivierung: es gab noch keine Sitzung, die sich zu
     /// sichern lohnte.
     private func rollBack() async {
-        stopTimers()
-        systemCapture?.stop()
-        systemCapture = nil
-        microphone.stop()
-
-        await systemTranscriber?.stop()
-        await microphoneTranscriber?.stop()
-        systemTranscriber = nil
-        microphoneTranscriber = nil
-
+        await tearDownCapture()
         updateState {
             $0.isRunning = false
             $0.systemAudioActive = false
@@ -214,16 +253,14 @@ public final class SessionCoordinator: @unchecked Sendable {
     }
 
     private func stop(archive: Bool) async {
-        guard currentState.isRunning else { return }
-        stopTimers()
-        systemCapture?.stop()
-        systemCapture = nil
-        microphone.stop()
-
-        await systemTranscriber?.stop()
-        await microphoneTranscriber?.stop()
-        systemTranscriber = nil
-        microphoneTranscriber = nil
+        let running = stateLock.withLock { () -> Bool in
+            // Steht der Aufbau noch, gibt es nichts abzubauen – aber `start()`
+            // soll die Sitzung anschließend nicht hochkommen lassen.
+            if isStarting { stopRequested = true }
+            return state.isRunning
+        }
+        guard running else { return }
+        await tearDownCapture()
 
         // Direkt awaiten statt über `deliver` zu gehen: das feuert einen
         // losgelösten Task, und das Archiv unten liest den Verlauf womöglich,
@@ -261,6 +298,42 @@ public final class SessionCoordinator: @unchecked Sendable {
         }
     }
 
+    /// Nimmt Erfassung und Erkennung zurück. Die Referenzen werden **erst unter
+    /// dem Lock herausgenommen und dann** bedient: solange sie noch im Feld
+    /// stehen, könnte ein zweiter Aufruf sie ein zweites Mal stoppen.
+    private func tearDownCapture() async {
+        stopTimers()
+        let (capture, systemSide, microphoneSide) = stateLock.withLock {
+            () -> ((any SystemAudioCapturing)?, SourceTranscriber?, SourceTranscriber?) in
+            let values = (systemCapture, systemTranscriber, microphoneTranscriber)
+            systemCapture = nil
+            systemTranscriber = nil
+            microphoneTranscriber = nil
+            return values
+        }
+        capture?.stop()
+        microphone.stop()
+        await systemSide?.stop()
+        await microphoneSide?.stop()
+    }
+
+    /// Reißt die Audio-Hardware ohne jedes Warten ab.
+    ///
+    /// Nur für den Fall, dass das Programm verschwindet, ohne dass der
+    /// geordnete Weg über `stop()` zum Zuge kam. Ein Aggregatgerät oder ein
+    /// laufender `SCStream` überlebt den Prozess sonst sichtbar – die
+    /// Aufnahmeanzeige in der Menüleiste bleibt stehen. Idempotent.
+    public func shutdownAudioNow() {
+        stopTimers()
+        let capture = stateLock.withLock { () -> (any SystemAudioCapturing)? in
+            let value = systemCapture
+            systemCapture = nil
+            return value
+        }
+        capture?.stop()
+        microphone.stop()
+    }
+
     public func resetConversation() async {
         await pipeline.reset()
         assemblerQueue.sync {
@@ -276,11 +349,26 @@ public final class SessionCoordinator: @unchecked Sendable {
 
     /// Restarts capture so a changed language or audio source takes effect.
     public func restart() async throws {
-        let wasRunning = currentState.isRunning
+        // Auch ein noch laufender Aufbau zählt als „war aktiv": ein Sprach- oder
+        // Backend-Wechsel in genau diesem Moment ging sonst spurlos verloren.
+        let wasActive = stateLock.withLock { state.isRunning || isStarting }
         // A restart is not the end of the conversation – archiving here would
         // write a partial protocol and duplicate it on the real stop.
         await stop(archive: false)
-        if wasRunning { try await start() }
+        await waitWhileStarting()
+        if wasActive { try await start() }
+    }
+
+    /// Wartet, bis ein laufender Aufbau sich selbst abgeräumt hat.
+    ///
+    /// Ohne das käme der Neustart auf einen noch besetzten `isStarting`-Wächter
+    /// und stiege sofort wieder aus – der Nutzer hätte gestoppt bekommen, aber
+    /// keinen Neustart. Die Obergrenze ist eine Notbremse, keine Erwartung.
+    private func waitWhileStarting(timeout: Double = 30) async {
+        let deadline = Clock.now() + timeout
+        while stateLock.withLock({ isStarting }), Clock.now() < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
     }
 
     public func answerNow() async {
@@ -294,24 +382,19 @@ public final class SessionCoordinator: @unchecked Sendable {
 
     // MARK: - Audio → transcription
 
-    private func consume(_ chunk: AudioChunk) {
-        switch chunk.source {
-        case .system:
-            systemTranscriber?.feed(chunk)
-            stateLock.withLock {
+    /// Buchführung über Pegel und Sprechzeitpunkte. Läuft auf dem Audio-Thread;
+    /// die Einspeisung in den Erkenner erledigt das Erfassungs-Closure selbst.
+    private func noteLevel(_ chunk: AudioChunk) {
+        let speaking = chunk.peak >= Self.speechLevelThreshold
+        stateLock.withLock {
+            switch chunk.source {
+            case .system:
                 pendingSystemLevel = max(pendingSystemLevel, chunk.peak)
                 maxSystemPeak = max(maxSystemPeak, chunk.peak)
-                if chunk.peak >= Self.speechLevelThreshold {
-                    lastSpeechAt[.system] = Clock.now()
-                }
-            }
-        case .microphone:
-            microphoneTranscriber?.feed(chunk)
-            stateLock.withLock {
+                if speaking { lastSpeechAt[.system] = Clock.now() }
+            case .microphone:
                 pendingMicrophoneLevel = max(pendingMicrophoneLevel, chunk.peak)
-                if chunk.peak >= Self.speechLevelThreshold {
-                    lastSpeechAt[.microphone] = Clock.now()
-                }
+                if speaking { lastSpeechAt[.microphone] = Clock.now() }
             }
         }
     }
@@ -368,9 +451,14 @@ public final class SessionCoordinator: @unchecked Sendable {
             guard quietFor >= Self.speechPauseSeconds else { continue }
             if let last = snapshot.forced[source], now - last < 1.0 { continue }
 
-            let transcriber = source == .system ? systemTranscriber : microphoneTranscriber
+            // Läuft auf der `assemblerQueue`, während `stop()` die Felder auf
+            // der Aufruferseite leert – also unter dem Lock lesen.
+            let transcriber = stateLock.withLock { () -> SourceTranscriber? in
+                let value = source == .system ? systemTranscriber : microphoneTranscriber
+                if value != nil { lastForcedFinalize[source] = now }
+                return value
+            }
             guard let transcriber else { continue }
-            stateLock.withLock { lastForcedFinalize[source] = now }
             Log.speech.info(
                 "Speech pause of \(Int(quietFor * 1000), privacy: .public) ms – finalizing \(source.rawValue, privacy: .public)"
             )

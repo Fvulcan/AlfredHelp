@@ -21,19 +21,34 @@ struct AnswerPane: View {
                 }
 
                 ForEach(model.answers) { answer in
-                    AnswerCardView(answer: answer)
+                    // Nur die oberste Karte darf sich melden. Wäre das an
+                    // „ist neu" statt an der Position festgemacht, blitzte beim
+                    // Zurückscrollen jede Karte erneut auf.
+                    AnswerCardView(
+                        answer: answer,
+                        isNewest: answer.id == model.answers.first?.id
+                    )
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
+            // Die neue Karte schiebt sich oben herein, statt schlagartig da zu
+            // sein. Wer nebenbei hinsieht, nimmt eine Bewegung wahr – einen
+            // Zustandswechsel ohne Bewegung nicht.
+            .animation(.easeOut(duration: 0.22), value: model.answers.map(\.id))
         }
     }
 }
 
 private struct AnswerCardView: View {
     let answer: AnswerCard
+    /// Steht diese Karte gerade oben? Nur dann wird sie kurz hervorgehoben.
+    var isNewest = false
     @State private var copied = false
     @State private var showsDetails = false
+    /// Blendet nach kurzer Zeit von selbst wieder ab. Ein Rahmen, der bleibt,
+    /// wäre nach der dritten Frage nur noch Dekoration.
+    @State private var highlighted = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -126,6 +141,37 @@ private struct AnswerCardView: View {
         }
         .padding(10)
         .cardBackground()
+        // Ein Akzentrahmen für zwei Sekunden. Kein Ton, kein Aufblitzen: die
+        // App läuft während einer Besprechung und darf den Nutzer nicht
+        // erschrecken – sie muss ihn nur darauf stoßen, dass etwas Neues da ist.
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.cardCorner)
+                .strokeBorder(Color.accentColor, lineWidth: 1.5)
+                .opacity(highlighted ? 1 : 0)
+        )
+        .animation(.easeOut(duration: 0.45), value: highlighted)
+        .task(id: answer.id) {
+            guard isNewest else { return }
+            highlighted = true
+            try? await Task.sleep(for: .seconds(2))
+            highlighted = false
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    /// Für VoiceOver in der Reihenfolge, in der es zählt: erst die Frage, dann
+    /// der Satz zum Vorlesen. Die Kennzahlen bleiben außen vor.
+    private var accessibilityText: String {
+        var parts = ["Frage: \(answer.question)"]
+        if answer.text.isEmpty && !answer.isComplete {
+            parts.append("Antwort wird geschrieben")
+        } else {
+            parts.append("Antwort: \(answer.text)")
+        }
+        if !answer.details.isEmpty { parts.append("Hintergrund verfügbar") }
+        if let error = answer.errorMessage { parts.append("Fehler: \(error)") }
+        return parts.joined(separator: ". ")
     }
 }
 

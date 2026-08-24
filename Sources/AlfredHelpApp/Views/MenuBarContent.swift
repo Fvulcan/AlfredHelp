@@ -19,7 +19,7 @@ struct MenuBarContent: View {
 
             Button("Jetzt antworten") { model.answerNow() }
                 .keyboardShortcut("a", modifiers: [.option, .command])
-                .disabled(!model.sessionState.isRunning)
+                .disabled(!model.canAnswerNow)
 
             Divider()
 

@@ -21,21 +21,44 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Werkzeuge zeigen
+      # Fällt der Läufer auf ein älteres Abbild zurück, soll das hier
+      # scheitern – mit einem Satz, der es erklärt. Ohne diese Stufe endet der
+      # Lauf erst viel später an einem SDK-Fehler, dem man nicht ansieht,
+      # woran es lag.
+      - name: Werkzeuge zeigen und macOS-Fassung prüfen
         run: |
           sw_vers
           xcodebuild -version || true
           swift --version
+          MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
+          if [ "$MAJOR" -lt 26 ]; then
+            echo "::error::AlfredHelp verlangt das macOS-26-SDK (Package.swift: platforms .macOS(\"26.0\")). Der Läufer hat macOS $(sw_vers -productVersion). Wenn GitHub ein festes macOS-26-Abbild anbietet, hier statt 'macos-latest' eintragen."
+            exit 1
+          fi
+
+      - name: Swift-Fassung für den Zwischenspeicher festhalten
+        run: |
+          VERSION="$(swift --version 2>/dev/null | grep -om1 'Apple Swift version [0-9.]*' | tr ' ' '-')"
+          echo "SWIFT_VERSION=${VERSION:-unbekannt}" >> "$GITHUB_ENV"
 
       - name: Abhängigkeiten zwischenspeichern
         uses: actions/cache@v4
         with:
           path: .build
-          key: ${{ runner.os }}-swiftpm-${{ hashFiles('Package.swift', 'Package.resolved') }}
-          restore-keys: ${{ runner.os }}-swiftpm-
+          # Die Swift-Fassung gehört in den Schlüssel: das Paket hat keine
+          # Abhängigkeiten, `Package.resolved` existiert gar nicht, und der
+          # Schlüssel wäre damit über Toolchain-Wechsel hinweg konstant – ein
+          # `.build` aus einer älteren Swift-Fassung würde weiterverwendet.
+          key: ${{ runner.os }}-swiftpm-${{ env.SWIFT_VERSION }}-${{ hashFiles('Package.swift') }}
+          restore-keys: ${{ runner.os }}-swiftpm-${{ env.SWIFT_VERSION }}-
 
+      # Warnungen sind im Kern Fehler. Die Nebenläufigkeit dort ist der
+      # heikelste Teil der App, und eine neue Warnung ist genau das Signal, das
+      # man dabei nicht übersehen will. Über die Kommandozeile statt über
+      # `Package.swift`: dort wäre es `unsafeFlags`, und das schließt das Paket
+      # als Abhängigkeit für immer aus.
       - name: Bauen
-        run: swift build -c release --product AlfredHelp
+        run: swift build -c release --product AlfredHelp -Xswiftc -warnings-as-errors
 
       # Läuft ohne Ollama und ohne GPU: die Tests, die ein Modell bräuchten,
       # sind bewusst keine Unit-Tests, sondern liegen unter Benchmarks/.
